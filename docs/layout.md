@@ -87,7 +87,7 @@ Responsive behavior:
 
 Contract:
 
-- Only `Filters`, `Presets`, `Text`, and `LoadingMetrics` accept `placement`.
+- Only `Filters`, `Presets`, `Text`, `LoadingMetrics`, and `Lineage` accept `placement`.
 - Default placement is `content`.
 - Every sidebar component must be top-level, outside rows and tabs.
 - All sidebar components are collected into one sidebar in source order even

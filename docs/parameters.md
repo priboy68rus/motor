@@ -11,8 +11,8 @@ Unknown fields are rejected.
 | Field | Type | Applies to | Required | Default | Contract |
 | --- | --- | --- | --- | --- | --- |
 | `type` | enum | all | yes | — | `select`, `multiselect`, `date_range`, `dimension`, `number`, or `boolean`. |
-| `label` | non-empty string | all | no | generated from name | Control label. Underscores become spaces and the first character is capitalized. |
-| `description` | non-empty string | all | no | none | Optional explanation shown via an info (`i`) tooltip next to the parameter label on hover, focus, or click. Blank whitespace is rejected. |
+| `label` | non-empty string | all | no | generated from name | Control and [`Lineage`](components.md#lineage) label. Underscores become spaces and the first character is capitalized. |
+| `description` | non-empty string | all | no | none | Optional explanation shown via an info (`i`) tooltip next to the parameter label on hover, focus, or click in `Filters`, and in the [`Lineage`](components.md#lineage) inspector. Blank whitespace is rejected. |
 | `default` | type-specific | all | `dimension`, `number`, `boolean`, and `select` with `allow_all: false` | `all` otherwise | Initial runtime value. |
 | `options` | mapping | `select` (when `choices` is omitted), `multiselect` | yes for `multiselect`; one of `options` or `choices` for `select` | — | Source column and SQL `NULL` presentation used to load UI values. |
 | `empty_behavior` | enum | `select`, `multiselect` | no | `none` | SQL behavior for an empty selection in `in_filter`: `all` or `none`. A selectable SQL `NULL` is not an empty selection. |

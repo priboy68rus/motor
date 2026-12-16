@@ -34,8 +34,24 @@ class FreshnessConfig(StrictModel):
 
 
 class DataSourceConfig(StrictModel):
-    path: str
+    path: str = Field(min_length=1)
     freshness: FreshnessConfig | None = None
+    label: str | None = Field(default=None, min_length=1)
+    description: str | None = Field(default=None, min_length=1)
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_shorthand(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            return {"path": value}
+        return value
+
+    @field_validator("path", "label", "description")
+    @classmethod
+    def text_fields_must_not_be_blank(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip():
+            raise ValueError("value must not be blank")
+        return value
 
 
 class UpdateCheckConfig(StrictModel):
@@ -557,6 +573,8 @@ class CheckResult(StrictModel):
 
 class SourcePassport(StrictModel):
     name: str
+    label: str | None = None
+    description: str | None = None
     source_format: Literal["csv", "parquet"]
     file_name: str
     file_size_bytes: int
@@ -592,8 +610,12 @@ class QueryDependencies(StrictModel):
 class QuerySpec(StrictModel):
     name: str
     kind: Literal["view", "query"]
+    label: str | None = None
+    description: str | None = None
+    lineage: bool = True
     sql_template: str
     depends_on: QueryDependencies = Field(default_factory=QueryDependencies)
+    direct_depends_on: QueryDependencies = Field(default_factory=QueryDependencies)
     dimension_bindings: dict[str, str] = Field(default_factory=dict)
 
 
@@ -608,6 +630,7 @@ class ComponentSpec(StrictModel):
         "DataStatus",
         "VersionBadge",
         "LoadingMetrics",
+        "Lineage",
         "BigValue",
         "Table",
         "LineChart",

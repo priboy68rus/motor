@@ -62,6 +62,10 @@ _COMPONENT_RULES: dict[str, tuple[set[str], set[str]]] = {
     "DataStatus": (set(), set()),
     "VersionBadge": (set(), set()),
     "LoadingMetrics": (set(), {"title", "placement"}),
+    "Lineage": (
+        set(),
+        {"title", "include_params", "show_sql", "root", "placement"},
+    ),
     "BigValue": (
         {"query", "value"},
         {
@@ -259,7 +263,16 @@ class _ComponentTemplate:
     defaults: dict[str, Any]
 
 
-def _parse_sql_metadata(metadata: str, line_number: int) -> tuple[str, str]:
+@dataclass(frozen=True)
+class _SqlBlockMetadata:
+    name: str
+    kind: str
+    label: str | None = None
+    description: str | None = None
+    lineage: bool = True
+
+
+def _parse_sql_metadata(metadata: str, line_number: int) -> _SqlBlockMetadata:
     try:
         tokens = shlex.split(metadata)
     except ValueError as exc:
@@ -274,7 +287,7 @@ def _parse_sql_metadata(metadata: str, line_number: int) -> tuple[str, str]:
                     f"invalid SQL block metadata token {token!r} at line {line_number}"
                 )
             key, value = token.split("=", 1)
-            if key not in {"name", "kind"} or key in values:
+            if key not in {"name", "kind", "label", "description", "lineage"} or key in values:
                 raise ReportValidationError(
                     f"invalid or duplicate SQL block option {key!r} at line {line_number}"
                 )
@@ -289,7 +302,28 @@ def _parse_sql_metadata(metadata: str, line_number: int) -> tuple[str, str]:
         raise ReportValidationError(
             f"SQL block {name!r} has invalid kind {kind!r}; expected view or query"
         )
-    return name, kind
+    label = values.get("label")
+    if label is not None and not label.strip():
+        raise ReportValidationError(f"SQL block {name!r} label must not be empty")
+    description = values.get("description")
+    if description is not None and not description.strip():
+        raise ReportValidationError(f"SQL block {name!r} description must not be empty")
+    raw_lineage = values.get("lineage")
+    if raw_lineage is None:
+        lineage = True
+    elif raw_lineage.lower() in {"true", "false"}:
+        lineage = raw_lineage.lower() == "true"
+    else:
+        raise ReportValidationError(
+            f"SQL block {name!r} has invalid lineage {raw_lineage!r}; expected true or false"
+        )
+    return _SqlBlockMetadata(
+        name=name,
+        kind=kind,
+        label=label,
+        description=description,
+        lineage=lineage,
+    )
 
 
 def _template_params(
@@ -382,9 +416,10 @@ def _extract_queries(
             output.append(lines[index])
             index += 1
             continue
-        name, kind = _parse_sql_metadata(
+        block = _parse_sql_metadata(
             opened.group(1) or "", first_body_line + index
         )
+        name = block.name
         if name in queries:
             raise ReportValidationError(f"duplicate SQL block name {name!r}")
         end = index + 1
@@ -398,7 +433,10 @@ def _extract_queries(
         params, dimension_bindings = _template_params(sql, name, declared_params)
         queries[name] = QuerySpec(
             name=name,
-            kind=kind,
+            kind=block.kind,
+            label=block.label,
+            description=block.description,
+            lineage=block.lineage,
             sql_template=sql,
             depends_on=QueryDependencies(
                 params=params,
@@ -426,13 +464,17 @@ def _parse_attributes(raw: str, component_type: str) -> dict[str, Any]:
                 f"invalid or duplicate {component_type} attribute {key!r}"
             )
         attributes[key] = value
-    link_attributes = component_type == "Link" or (
-        component_type == "Template" and attributes.get("component") == "Link"
+    effective_type = (
+        attributes.get("component") if component_type == "Template" else component_type
     )
+    string_only_attributes: set[str] = set()
+    if effective_type == "Link":
+        string_only_attributes = {"title", "href", "description"}
+    elif effective_type == "Lineage":
+        string_only_attributes = {"title", "root"}
     return {
         key: value.lower() == "true"
-        if value.lower() in {"true", "false"}
-        and not (link_attributes and key in {"title", "href", "description"})
+        if value.lower() in {"true", "false"} and key not in string_only_attributes
         else value
         for key, value in attributes.items()
     }
@@ -941,7 +983,26 @@ def _extract_components(
                 attributes["href"] = navigation_href(attributes["href"])
             except ValueError as exc:
                 raise ReportValidationError(f"Link href {exc}") from exc
-        if component_type in {"Filters", "Presets", "Text", "LoadingMetrics"}:
+        if component_type == "Lineage":
+            if "title" in attributes and not str(attributes["title"]).strip():
+                raise ReportValidationError("Lineage title must not be empty")
+            include_params = attributes.setdefault("include_params", True)
+            if not isinstance(include_params, bool):
+                raise ReportValidationError(
+                    "Lineage include_params must be true or false"
+                )
+            show_sql = attributes.setdefault("show_sql", True)
+            if not isinstance(show_sql, bool):
+                raise ReportValidationError(
+                    "Lineage show_sql must be true or false"
+                )
+            if "root" in attributes:
+                root_block = attributes["root"]
+                if not isinstance(root_block, str) or not root_block.isidentifier():
+                    raise ReportValidationError(
+                        f"Lineage root {root_block!r} must be a valid SQL block identifier"
+                    )
+        if component_type in {"Filters", "Presets", "Text", "LoadingMetrics", "Lineage"}:
             placement = attributes.setdefault("placement", "content")
             if placement not in {"content", "sidebar"}:
                 raise ReportValidationError(
@@ -1078,6 +1139,11 @@ def _resolve_dependencies(
             )
         query.depends_on.sources = sorted(relations & source_names)
         query.depends_on.queries = sorted(relations & query_names)
+        query.direct_depends_on = QueryDependencies(
+            sources=list(query.depends_on.sources),
+            params=list(query.depends_on.params),
+            queries=list(query.depends_on.queries),
+        )
         direct_queries[name] = relations & query_names
 
     visiting: set[str] = set()
@@ -1160,6 +1226,17 @@ def parse_report(path: Path) -> ParsedReport:
     queries = _resolve_dependencies(queries, set(config.data))
     components, layout = _extract_components(body_without_sql, config)
     for component in components:
+        if component.type == "Lineage" and "root" in component.props:
+            root_block = str(component.props["root"])
+            if root_block not in queries:
+                raise ReportValidationError(
+                    f"component {component.id!r} references unknown root SQL block {root_block!r}"
+                )
+            if not queries[root_block].lineage:
+                raise ReportValidationError(
+                    f"component {component.id!r} cannot use hidden SQL block {root_block!r} "
+                    "(lineage=false) as root"
+                )
         if component.query is None:
             continue
         if component.query not in queries:

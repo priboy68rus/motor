@@ -247,6 +247,89 @@
     .motor-loading-status-list { display: grid; gap: 4px; margin: 12px 0 0; padding-left: 20px; color: #8c857a; font-size: .82rem; }
     .motor-loading-status-step.is-running { color: var(--motor-accent-strong); }
     .motor-loading-status-step.is-failed { color: #b4402c; }
+    .motor-lineage { display: grid; gap: 14px; overflow: visible; }
+    .motor-lineage-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+    .motor-lineage-header h2 { margin: 0; }
+    .motor-lineage-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+    .motor-lineage-toggle { display: inline-flex; align-items: center; gap: 6px; color: #524a41; font-size: .82rem; font-weight: 500; cursor: pointer; user-select: none; }
+    .motor-lineage-toggle input { accent-color: var(--motor-accent); margin: 0; cursor: pointer; }
+    .motor-lineage-clear { appearance: none; border: 1px solid #d6cec0; border-radius: 999px; padding: 4px 10px; background: #fffdf9; color: #524a41; cursor: pointer; font: inherit; font-size: .78rem; font-weight: 600; line-height: 1.4; white-space: nowrap; }
+    .motor-lineage-clear:hover:not(:disabled), .motor-lineage-clear:focus-visible { border-color: var(--motor-accent-border); color: var(--motor-accent-strong); background: var(--motor-accent-subtle); outline: none; }
+    .motor-lineage-clear:focus-visible { outline: 2px solid var(--motor-accent); outline-offset: 2px; }
+    .motor-lineage-clear:disabled { opacity: .45; cursor: default; }
+    .motor-lineage-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; color: #756d63; font-size: .75rem; }
+    .motor-lineage-legend[hidden] { display: none; }
+    .motor-lineage-legend-item { display: inline-flex; align-items: center; gap: 5px; }
+    .motor-lineage-legend-sep { width: 1px; height: 12px; background: #e8e2d7; }
+    .motor-lineage-dot { display: inline-block; flex: 0 0 auto; width: 8px; height: 8px; border-radius: 999px; background: #8c857a; }
+    .motor-lineage-dot.is-filter { background: #0d9488; }
+    .motor-lineage-dot.is-input { background: #3b5b8c; }
+    .motor-lineage-dot.is-breakdown { background: #7c3aed; }
+    .motor-lineage-trace-swatch { display: inline-block; flex: 0 0 auto; width: 10px; height: 10px; border-radius: 3px; border: 1.5px solid transparent; }
+    .motor-lineage-trace-swatch.is-upstream { border-color: #2f7d4f; background: #eaf6ee; }
+    .motor-lineage-trace-swatch.is-selected { border-color: var(--motor-accent); background: var(--motor-accent-subtle); }
+    .motor-lineage-trace-swatch.is-downstream { border-color: #c98718; background: #fdf4e1; }
+    .motor-lineage-viewport { overflow-x: auto; padding: 14px; border: 1px solid #ece6db; border-radius: 8px; background: #faf8f5; }
+    .motor-lineage-stage { position: relative; width: max-content; min-width: 100%; }
+    .motor-lineage-edges { position: absolute; inset: 0; pointer-events: none; overflow: visible; z-index: 0; }
+    .motor-lineage-edge { fill: none; stroke: #cfc7ba; stroke-width: 1.5; stroke-linecap: round; transition: stroke .15s ease, stroke-width .15s ease, opacity .15s ease; }
+    .motor-lineage-edge.is-upstream { stroke: #2f7d4f; stroke-width: 2.2; opacity: 1; }
+    .motor-lineage-edge.is-downstream { stroke: #c98718; stroke-width: 2.2; opacity: 1; }
+    .motor-lineage-edge.is-dimmed { opacity: .18; }
+    .motor-lineage-columns { position: relative; z-index: 1; display: flex; align-items: flex-start; gap: 44px; }
+    .motor-lineage-column { display: grid; gap: 8px; min-width: 215px; max-width: 260px; flex: 1 0 215px; }
+    .motor-lineage-column-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-bottom: 4px; border-bottom: 1px solid #e8e2d7; }
+    .motor-lineage-column-title { color: #6b6359; font-size: .7rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; }
+    .motor-lineage-column-badge { color: #9c9489; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: .68rem; white-space: nowrap; }
+    .motor-lineage-column-nodes { display: grid; gap: 8px; }
+    .motor-lineage-node { appearance: none; display: grid; gap: 3px; width: 100%; box-sizing: border-box; padding: 9px 11px; border: 1.5px solid #dfd8cc; border-radius: 8px; background: #fffdf9; color: #262220; font: inherit; text-align: left; cursor: pointer; transition: border-color .15s ease, background .15s ease, opacity .15s ease, box-shadow .15s ease; }
+    .motor-lineage-node.is-param { padding: 7px 10px; border-radius: 999px; }
+    .motor-lineage-node:hover { border-color: #b7aea0; }
+    .motor-lineage-node:focus-visible { outline: 2px solid var(--motor-accent); outline-offset: 2px; }
+    .motor-lineage-node.is-selected { border-color: var(--motor-accent); background: var(--motor-accent-subtle); box-shadow: 0 0 0 2px var(--motor-accent-border); }
+    .motor-lineage-node.is-upstream { border-color: #2f7d4f; background: #f2faf4; }
+    .motor-lineage-node.is-downstream { border-color: #c98718; background: #fef8eb; }
+    .motor-lineage-node.is-dimmed { opacity: .2; }
+    .motor-lineage-node-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+    .motor-lineage-node-title { font-size: .81rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+    .motor-lineage-node-tag { flex: 0 0 auto; padding: 1px 6px; border-radius: 4px; background: #f2ede4; color: #6e665c; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: .66rem; line-height: 1.4; }
+    .motor-lineage-node-code { color: #7c7469; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: .72rem; overflow-wrap: anywhere; }
+    .motor-lineage-node-meta { color: #8c857a; font-size: .72rem; line-height: 1.3; overflow-wrap: anywhere; }
+    .motor-lineage-param-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+    .motor-lineage-param-left { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+    .motor-lineage-param-value { flex: 0 1 auto; max-width: 48%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #524a41; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: .73rem; font-variant-numeric: tabular-nums; }
+    .motor-lineage-inspector { padding: 14px 16px; border: 1px solid #e8e2d7; border-radius: 8px; background: #faf8f5; display: grid; gap: 12px; }
+    .motor-lineage-hint { margin: 0; color: #8c857a; font-size: .82rem; }
+    .motor-lineage-inspector-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 14px; }
+    .motor-lineage-inspector-identity { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 10px; min-width: 0; }
+    .motor-lineage-inspector-title { margin: 0; font-size: .92rem; font-weight: 650; }
+    .motor-lineage-inspector-name { color: #7c7469; font-size: .78rem; }
+    .motor-lineage-inspector-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+    .motor-lineage-badge { display: inline-flex; align-items: center; padding: 2px 8px; border: 1px solid #dfd8cc; border-radius: 999px; background: #fffdf9; color: #524a41; font-size: .72rem; font-weight: 600; }
+    .motor-lineage-badge.is-meta { color: #7c7469; font-weight: 500; }
+    .motor-lineage-inspector-desc { margin: 0; color: #524a41; font-size: .84rem; line-height: 1.45; }
+    .motor-lineage-inspector-current { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+    .motor-lineage-inspector-label { color: #7c7469; font-size: .72rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+    .motor-lineage-inspector-value { color: #262220; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: .84rem; font-weight: 500; }
+    .motor-lineage-param-groups { display: grid; gap: 10px; }
+    .motor-lineage-param-group { display: grid; gap: 6px; }
+    .motor-lineage-empty-inline { color: #9c9489; font-size: .8rem; }
+    .motor-lineage-chip-list { display: flex; flex-wrap: wrap; gap: 6px; }
+    .motor-lineage-chip { appearance: none; display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border: 1px solid #d6cec0; border-radius: 999px; background: #fffdf9; color: #262220; font: inherit; font-size: .78rem; cursor: pointer; transition: border-color .12s ease, background .12s ease; }
+    .motor-lineage-chip:hover, .motor-lineage-chip:focus-visible { border-color: var(--motor-accent); background: var(--motor-accent-subtle); outline: none; }
+    .motor-lineage-chip:focus-visible { outline: 2px solid var(--motor-accent); outline-offset: 1px; }
+    .motor-lineage-chip.is-muted { opacity: .68; }
+    .motor-lineage-chip.is-muted:hover, .motor-lineage-chip.is-muted:focus-visible { opacity: 1; }
+    .motor-lineage-chip-name { font-weight: 550; }
+    .motor-lineage-chip-value { color: #6e665c; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: .74rem; }
+    .motor-lineage-sql-section { display: grid; gap: 8px; }
+    .motor-lineage-sql-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+    .motor-lineage-sql-switch { display: inline-flex; padding: 2px; border: 1px solid #dfd8cc; border-radius: 7px; background: #fffdf9; }
+    .motor-lineage-sql-tab { appearance: none; border: 0; border-radius: 5px; padding: 4px 10px; background: transparent; color: #6e665c; font: inherit; font-size: .76rem; font-weight: 600; cursor: pointer; }
+    .motor-lineage-sql-tab.is-active { background: var(--motor-accent); color: var(--motor-on-accent); }
+    .motor-lineage-sql-tab:focus-visible { outline: 2px solid var(--motor-accent); outline-offset: 1px; }
+    .motor-lineage-sql-error { margin: 0; color: #9c3423; font-size: .8rem; }
+    .motor-lineage-sql-code { margin: 0; padding: 12px 14px; border: 1px solid #e8e2d7; border-radius: 7px; background: #fffdf9; color: #262220; font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: .78rem; line-height: 1.5; overflow-x: auto; }
     @media (min-width: 901px) {
       .motor-sidebar-container:not([open]) > .motor-sidebar { display: block; }
     }
