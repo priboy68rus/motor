@@ -6,10 +6,11 @@ from datetime import datetime
 from typing import Any
 
 from motor import __version__
+from motor.lineage import build_lineage_graph
 from motor.models import CheckResult, ParsedReport, SourcePassport
 
 
-RUNTIME_VERSION = "0.7.22-report-navigation"
+RUNTIME_VERSION = "0.7.23-lineage"
 
 
 def _content_identity(parsed: ParsedReport, sources: list[SourcePassport]) -> tuple[str, str]:
@@ -61,9 +62,17 @@ def build_manifest(
             "data_through": max(data_through_values).isoformat() if data_through_values else None,
             "processed_at": max(processed_values).isoformat() if processed_values else None,
         },
-        "sources": [source.model_dump(mode="json") for source in sources],
+        "sources": [
+            {
+                key: value
+                for key, value in source.model_dump(mode="json").items()
+                if key not in {"label", "description"} or value is not None
+            }
+            for source in sources
+        ],
         "checks": {
             "status": overall_status,
             "tests": [check.model_dump(mode="json", exclude_none=True) for check in checks],
         },
+        "lineage": build_lineage_graph(parsed, sources),
     }

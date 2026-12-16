@@ -3,6 +3,8 @@ import type { ChartHandle } from "./charts/vegaAdapter";
 import { downloadComponentCsv, downloadComponentXlsx } from "./csvDownload";
 import { supportsFilterContext } from "./filterContext";
 import { ChartFilterTooltip } from "./filterTooltip";
+import { renderLineage } from "./lineageView";
+import type { LineageHandle } from "./lineageView";
 import {
   clampNumberParam,
   effectiveSliderStep,
@@ -1146,6 +1148,7 @@ export class ReportRenderer {
   private paramDescriptions: ParamDescriptionTooltip;
   private elements = new Map<string, HTMLElement>();
   private chartHandles = new Map<string, ChartHandle>();
+  private lineageHandles = new Map<string, LineageHandle>();
   private componentTabs = new Map<string, { tabsetId: string; tabId: string }>();
   private activeTabs = new Map<string, string>();
   private latestResults: QueryResults = {};
@@ -1184,6 +1187,8 @@ export class ReportRenderer {
     this.latestOptions = options;
     this.stopSidebarViewportTracking?.();
     this.stopSidebarViewportTracking = undefined;
+    for (const handle of this.lineageHandles.values()) handle.finalize();
+    this.lineageHandles.clear();
     this.elements.clear();
     this.componentTabs.clear();
     this.activeTabs.clear();
@@ -1422,6 +1427,7 @@ export class ReportRenderer {
     this.latestOptions = options;
     this.updateSidebarResetButton(values);
     this.updatePresetButtons(values);
+    this.updateLineage(values);
     this.chartFilters.update(values);
     for (const component of this.spec.components) {
       if (
@@ -1432,6 +1438,12 @@ export class ReportRenderer {
         continue;
       }
       await this.renderComponent(component, {}, {}, values, options);
+    }
+  }
+
+  private updateLineage(values: ParamValues): void {
+    for (const handle of this.lineageHandles.values()) {
+      handle.updateValues(values);
     }
   }
 
@@ -1465,6 +1477,7 @@ export class ReportRenderer {
     this.latestOptions = options;
     this.updateSidebarResetButton(values);
     this.updatePresetButtons(values);
+    this.updateLineage(values);
     this.chartFilters.update(values);
     for (const component of this.spec.components) {
       if (
@@ -1541,10 +1554,18 @@ export class ReportRenderer {
     this.chartFilters.beforeRender(component);
     this.chartHandles.get(component.id)?.finalize();
     this.chartHandles.delete(component.id);
+    this.lineageHandles.get(component.id)?.finalize();
+    this.lineageHandles.delete(component.id);
     element.replaceChildren();
     element.removeAttribute("aria-busy");
     element.removeAttribute("aria-hidden");
-    if (component.props.title && component.type !== "Filters" && component.type !== "Presets" && component.type !== "Link") {
+    if (
+      component.props.title &&
+      component.type !== "Filters" &&
+      component.type !== "Presets" &&
+      component.type !== "Link" &&
+      component.type !== "Lineage"
+    ) {
       element.append(text("h2", String(component.props.title)));
     }
     if (component.type === "Spacer") {
@@ -1554,6 +1575,11 @@ export class ReportRenderer {
     else if (component.type === "VersionBadge") renderVersionBadge(element, this.manifest);
     else if (component.type === "LoadingMetrics") {
       renderLoadingMetrics(element, this.runtimeMetrics?.snapshot());
+    } else if (component.type === "Lineage") {
+      this.lineageHandles.set(
+        component.id,
+        renderLineage(element, this.manifest, this.spec, component, values),
+      );
     } else if (component.type === "Text") renderText(element, component);
     else if (component.type === "Link") renderLink(element, component);
     else if (component.type === "Filters") {

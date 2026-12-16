@@ -59,7 +59,7 @@ create a component entry in the compiled runtime specification:
 | Attribute | Type | Required | Default | Contract |
 | --- | --- | --- | --- | --- |
 | `name` | identifier | yes | — | Report-wide unique template name such as `cohort_line`. |
-| `component` | component type | yes | — | Target type: `Spacer`, `Filters`, `Presets`, `Text`, `Link`, `DataStatus`, `VersionBadge`, `LoadingMetrics`, `BigValue`, `Table`, `LineChart`, `BarChart`, `AreaChart`, `ScatterChart`, or `Heatmap`. |
+| `component` | component type | yes | — | Target type: `Spacer`, `Filters`, `Presets`, `Text`, `Link`, `DataStatus`, `VersionBadge`, `LoadingMetrics`, `Lineage`, `BigValue`, `Table`, `LineChart`, `BarChart`, `AreaChart`, `ScatterChart`, or `Heatmap`. |
 | target attributes | type-specific | no | — | Any attribute supported by the target component except `id`, `template`, and `unset`. Required target attributes may be deferred to each use. |
 
 Template names are global and declaration order does not matter, so a
@@ -119,6 +119,7 @@ declared for another component type also fails compilation.
 | [`DataStatus`](#datastatus) | — | `id` |
 | [`VersionBadge`](#versionbadge) | — | `id` |
 | [`LoadingMetrics`](#loadingmetrics) | — | `id`, `title`, `placement` |
+| [`Lineage`](#lineage) | — | `id`, `title`, `include_params`, `show_sql`, `root`, `placement` |
 | [`BigValue`](#bigvalue) | `query`, `value` | `id`, `title`, `format`, `currency`, `notation`, `compare_value`, `delta`, `delta_label`, `direction` |
 | [`Table`](#table) | `query` | `id`, `title`, `columns`, `download` |
 | [`LineChart`](#linechart) | `query`, `x`, `y` | `id`, `title`, `format`, `currency`, `group`, `color`, `line_style`, `details`, `marker`, `color_scheme`, `color_direction`, `download` |
@@ -300,6 +301,70 @@ for debugging as `window.__motorLoadingMetrics`.
 
 `placement: sidebar` is valid only at the top level. See
 [Layout](layout.md#sticky-sidebar).
+
+## `Lineage`
+
+Visualizes the report's compiled dependency graph (sources and parameters → SQL
+views → SQL queries → data-bound components) with interactive click-to-trace
+highlighting and a live node inspector.
+
+```md
+<Lineage
+  title="Report lineage"
+  include_params="true"
+  show_sql="true"
+  root="filtered_orders"
+/>
+```
+
+| Attribute | Type | Required | Default | Contract |
+| --- | --- | --- | --- | --- |
+| `title` | non-empty string | no | `Lineage` | Card heading. Blank whitespace is rejected. |
+| `include_params` | boolean | no | `true` | Initial state of the `Show parameters` toggle. Must be `true` or `false`. |
+| `show_sql` | boolean | no | `true` | Shows a `Template SQL` / `Rendered SQL` code viewer in the inspector when a `view` or `query` node is selected. Must be `true` or `false`. |
+| `root` | SQL block identifier | no | — | Restricts the rendered graph to the upstream ancestors, the named SQL block itself, and all downstream views, queries, and components reachable from it. Must name a declared SQL block whose `lineage` option is `true`. |
+| `placement` | enum | no | `content` | `content` or `sidebar`. |
+
+`Lineage` does not accept `query`. `placement: sidebar` is valid only at the top
+level. See [Layout](layout.md#sticky-sidebar).
+
+Compiled graph and label rules:
+
+- The compiler always embeds the full report lineage graph in
+  `manifest.lineage` (accessible via `motor inspect report.html --json`).
+- Nodes cover configured data sources, declared parameters, visible SQL blocks
+  (`lineage=true`), and data-bound components (`BigValue`, `Table`, `LineChart`,
+  `BarChart`, `AreaChart`, `ScatterChart`, `Heatmap`). Non-data-bound UI
+  components (`Lineage`, `Filters`, `Presets`, `Text`, `Spacer`, `Link`,
+  `DataStatus`, `VersionBadge`, `LoadingMetrics`) are excluded.
+- Sources, parameters, and SQL blocks display their explicit `label`, falling
+  back to their `name` with underscores replaced by spaces and the first
+  character capitalized.
+- Data-bound components display their explicit `title`, falling back to
+  `<ComponentType> · <query label>`.
+- SQL blocks with `lineage=false` are omitted from the visible graph while
+  transitively redirecting their incoming sources, parameters, and upstream
+  views to every downstream block or component that depends on them.
+
+Runtime interaction:
+
+- Nodes are arranged in topological columns: Sources & Params → SQL Views (split
+  into sub-layers when views depend on views) → Queries → Components, connected
+  by smooth SVG Bezier curves that reflow automatically on container resize and
+  tab changes.
+- Parameter nodes are color-coded by parameter category (`Filter` for `select`,
+  `multiselect`, and `date_range`; `Input` for `number` and `boolean`;
+  `Breakdown` for `dimension`) and display live formatted current values that
+  update reactively when filters, inputs, or presets change.
+- Clicking any node (or focusing and pressing Enter/Space) highlights the
+  selected node, all upstream dependencies, and all downstream dependents while
+  dimming unrelated nodes and edges. Clicking the same node again, pressing
+  `Escape`, or clicking `Clear selection` clears the trace.
+- The inspector below the graph displays node metadata (`label`, `name`, type,
+  `description`, current value for parameters), clickable `Applied parameters`
+  and `Not applied` chips for SQL blocks and components, and—when `show_sql` is
+  `true`—a `Template SQL` / `Rendered SQL` toggle whose rendered output updates
+  reactively with current parameter values.
 
 ## `BigValue`
 

@@ -100,7 +100,11 @@ def compile_report(
             else {}
         ),
         "queries": {
-            name: query.model_dump(mode="json", exclude={"name"})
+            name: query.model_dump(
+                mode="json",
+                exclude={"name", "direct_depends_on"},
+                exclude_none=True,
+            )
             for name, query in parsed.queries.items()
         },
         "components": [

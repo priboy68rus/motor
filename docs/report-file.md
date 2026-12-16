@@ -69,14 +69,20 @@ with `//`, backslashes, and ASCII control characters fail validation.
 
 ## Data sources
 
-Each entry under `data` creates a DuckDB table with the same name.
+Each entry under `data` creates a DuckDB table with the same name. An entry may
+be written either as a shorthand path string (`orders: ./data/orders.parquet`)
+or as a mapping:
 
 | Field | Type | Required | Default | Contract |
 | --- | --- | --- | --- | --- |
-| `path` | string | yes | — | Data path resolved relative to `report.md`. Absolute paths also resolve normally. The source type is inferred from `.csv` or `.parquet`. |
+| `path` | non-empty string | yes | — | Data path resolved relative to `report.md`. Absolute paths also resolve normally. The source type is inferred from `.csv` or `.parquet`. Blank whitespace is rejected. |
+| `label` | non-empty string | no | generated from name | Optional human-readable source name used in [`Lineage`](components.md#lineage) and mirrored in the manifest. Blank whitespace is rejected. |
+| `description` | non-empty string | no | — | Optional plain-text explanation of the source shown in the [`Lineage`](components.md#lineage) inspector and mirrored in the manifest. Blank whitespace is rejected. |
 | `freshness` | mapping | no | — | Optional timestamp checks and manifest metadata. |
 
-Unknown source fields are rejected.
+Unknown source fields are rejected. When a source is declared with the string
+shorthand (`orders: ./data/orders.parquet`), it is normalized to
+`{path: ./data/orders.parquet}`.
 
 ### CSV contract
 

@@ -1,3 +1,32 @@
+export type LineageNodeKind = "source" | "param" | "view" | "query" | "component";
+
+export type LineageNode = {
+  id: string;
+  kind: LineageNodeKind;
+  name: string;
+  label: string;
+  description?: string;
+  file_name?: string;
+  source_format?: "csv" | "parquet";
+  rows?: number;
+  columns?: number;
+  param_type?: ParamSpec["type"];
+  component_type?: ComponentSpec["type"];
+  query?: string;
+  tab?: string;
+  depends_on_params?: string[];
+};
+
+export type LineageEdge = {
+  from: string;
+  to: string;
+};
+
+export type LineageGraph = {
+  nodes: LineageNode[];
+  edges: LineageEdge[];
+};
+
 export type Manifest = {
   report: { slug: string; title: string; timezone: string };
   artifact: { id: string; content_sha256: string };
@@ -11,6 +40,8 @@ export type Manifest = {
   freshness: { status: "passed" | "warning"; data_through: string | null; processed_at: string | null };
   sources: {
     name: string;
+    label?: string;
+    description?: string;
     source_format?: "csv" | "parquet";
     rows: number;
     data_max_at?: string | null;
@@ -20,6 +51,7 @@ export type Manifest = {
     freshness_status: "passed" | "warning";
   }[];
   checks: { status: "passed" | "warning" };
+  lineage?: LineageGraph;
 };
 
 export type UpdateCheckSpec = {
@@ -80,6 +112,9 @@ export type PresetSpec = {
 
 export type QuerySpec = {
   kind: "view" | "query";
+  label?: string;
+  description?: string;
+  lineage?: boolean;
   sql_template: string;
   depends_on: { sources: string[]; params: string[]; queries: string[] };
   dimension_bindings: Record<string, string>;
@@ -96,6 +131,7 @@ export type ComponentSpec = {
     | "DataStatus"
     | "VersionBadge"
     | "LoadingMetrics"
+    | "Lineage"
     | "BigValue"
     | "Table"
     | "LineChart"
@@ -118,7 +154,7 @@ export type ReportSpec = {
   report: { title: string; slug: string; timezone: string };
   theme: ThemeSpec;
   update_check?: UpdateCheckSpec | null;
-  data: Record<string, { path: string }>;
+  data: Record<string, { path: string; label?: string; description?: string }>;
   params: Record<string, ParamSpec>;
   presets?: Record<string, PresetSpec>;
   queries: Record<string, QuerySpec>;

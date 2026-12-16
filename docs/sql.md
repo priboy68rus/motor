@@ -9,7 +9,7 @@ sources are loaded as tables, named `view` blocks build reusable relations, and 
 Use a fenced block with metadata on the opening line:
 
 ````md
-```sql name=filtered_orders kind=view
+```sql name=filtered_orders kind=view label="Filtered orders" description="Orders matching active filters" lineage=true
 select *
 from orders
 ```
@@ -19,12 +19,16 @@ from orders
 | --- | --- | --- | --- |
 | `name` | yes | — | Unique identifier. It cannot duplicate a source or another SQL block. |
 | `kind` | no | `query` | `view` or `query`. |
+| `label` | no | generated from `name` | Optional non-empty human-readable name shown in [`Lineage`](components.md#lineage). Underscores in `name` become spaces with the first character capitalized when omitted. Blank whitespace is rejected. |
+| `description` | no | — | Optional non-empty explanation of the block shown in the [`Lineage`](components.md#lineage) inspector. Blank whitespace is rejected. |
+| `lineage` | no | `true` | Boolean (`true` or `false`, case-insensitive). Setting `lineage=false` hides the block from the [`Lineage`](components.md#lineage) graph while transitively reconnecting its upstream sources, parameters, and views to every downstream block or component that depends on it. |
 
 The shorthand ```` ```sql filtered_orders ```` is accepted and means
-`name=filtered_orders kind=query`. Metadata is shell-like: quoted values parse,
-but SQL names must still be identifiers. Unknown and duplicate options are
-rejected. The block must contain non-empty SQL and close with a line containing
-exactly the closing triple backticks after optional whitespace.
+`name=filtered_orders kind=query lineage=true`. Metadata is shell-like: quote
+values containing spaces (such as `label="Filtered orders"`), and SQL names must
+still be identifiers. Unknown and duplicate options are rejected. The block must
+contain non-empty SQL and close with a line containing exactly the closing
+triple backticks after optional whitespace.
 
 SQL blocks are removed from the visible body during compilation and may be
 declared anywhere after frontmatter.

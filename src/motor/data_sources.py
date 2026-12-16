@@ -243,6 +243,8 @@ def _compile_csv_source(
 
     passport = SourcePassport(
         name=name,
+        label=config.label,
+        description=config.description,
         source_format="csv",
         file_name=path.name,
         file_size_bytes=len(raw),
@@ -375,6 +377,8 @@ def _compile_parquet_source(
 
     passport = SourcePassport(
         name=name,
+        label=config.label,
+        description=config.description,
         source_format="parquet",
         file_name=path.name,
         file_size_bytes=len(raw),
