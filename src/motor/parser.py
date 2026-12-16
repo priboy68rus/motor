@@ -34,11 +34,16 @@ _FILTER_HELPER = re.compile(
     r"(?P<param>[A-Za-z_]\w*)\s*\)"
 )
 _DIMENSION_HELPER = re.compile(r"dimension\(\s*(?P<param>[A-Za-z_]\w*)\s*\)")
+_PARAM_HELPER = re.compile(r"param\(\s*(?P<param>[A-Za-z_]\w*)\s*\)")
 _DIMENSION_ALIAS = re.compile(
     r'^\s+as\s+(?P<quote>["]?)(?P<alias>[A-Za-z_]\w*)(?P=quote)',
     re.IGNORECASE,
 )
-_RELATION = re.compile(r"\b(?:from|join)\s+\"?([A-Za-z_]\w*)\"?", re.IGNORECASE)
+_TABLE_GENERATORS = frozenset({"range", "generate_series", "unnest"})
+_RELATION = re.compile(
+    r'\b(?:from|join)\s+(?P<quote>"?)(?P<name>[A-Za-z_]\w*)(?P=quote)(?P<call>\s*\()?',
+    re.IGNORECASE,
+)
 _CTE = re.compile(r"(?:\bwith|,)\s*([A-Za-z_]\w*)\s+as\s*\(", re.IGNORECASE)
 _COMPONENT = re.compile(r"<([A-Z][A-Za-z0-9]*)\b([^<>]*?)/>", re.DOTALL)
 _COMPONENT_START = re.compile(r"<([A-Z][A-Za-z0-9]*)\b")
@@ -301,30 +306,50 @@ def _template_params(
         expression = match.group(1)
         filter_helper = _FILTER_HELPER.fullmatch(expression)
         dimension_helper = _DIMENSION_HELPER.fullmatch(expression)
-        if filter_helper is None and dimension_helper is None:
+        param_helper = _PARAM_HELPER.fullmatch(expression)
+        if filter_helper is None and dimension_helper is None and param_helper is None:
             raise ReportValidationError(
                 f"SQL block {query_name!r} contains unsupported template expression "
                 f"{match.group(0)!r}"
             )
-        helper = filter_helper or dimension_helper
+        helper = filter_helper or dimension_helper or param_helper
         assert helper is not None
         param = helper.group("param")
         if param not in declared:
             raise ReportValidationError(
                 f"SQL block {query_name!r} references undeclared parameter {param!r}"
             )
-        helper_name = filter_helper.group("helper") if filter_helper else "dimension"
-        param_type = declared[param].type
+        helper_name = (
+            filter_helper.group("helper")
+            if filter_helper
+            else "dimension"
+            if dimension_helper
+            else "param"
+        )
+        param_config = declared[param]
+        param_type = param_config.type
         expected_types = {
             "in_filter": {"select", "multiselect"},
             "between_filter": {"date_range"},
             "dimension": {"dimension"},
+            "param": {"number", "boolean", "select"},
         }[helper_name]
         if param_type not in expected_types:
             raise ReportValidationError(
                 f"{helper_name} in SQL block {query_name!r} cannot use "
                 f"{param_type} parameter {param!r}"
             )
+        if helper_name == "param" and param_type == "select":
+            if param_config.allow_all is not False:
+                raise ReportValidationError(
+                    f"param in SQL block {query_name!r} requires select parameter "
+                    f"{param!r} to set allow_all: false"
+                )
+            if param_config.options is not None and param_config.options.include_null:
+                raise ReportValidationError(
+                    f"param in SQL block {query_name!r} requires select parameter "
+                    f"{param!r} to set options.include_null: false"
+                )
         if dimension_helper is not None:
             alias_match = _DIMENSION_ALIAS.match(sql[match.end() :])
             if alias_match is None:
@@ -1014,7 +1039,15 @@ def _resolve_dependencies(
     for name, query in queries.items():
         dependency_sql = _dependency_sql(query.sql_template)
         ctes = set(_CTE.findall(dependency_sql))
-        relations = set(_RELATION.findall(dependency_sql)) - ctes
+        relations = {
+            match.group("name")
+            for match in _RELATION.finditer(dependency_sql)
+            if not (
+                not match.group("quote")
+                and match.group("call") is not None
+                and match.group("name").lower() in _TABLE_GENERATORS
+            )
+        } - ctes
         unknown = relations - source_names - query_names
         if unknown:
             raise ReportValidationError(

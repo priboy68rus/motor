@@ -10,32 +10,45 @@ Unknown fields are rejected.
 
 | Field | Type | Applies to | Required | Default | Contract |
 | --- | --- | --- | --- | --- | --- |
-| `type` | enum | all | yes | — | `select`, `multiselect`, `date_range`, or `dimension`. |
+| `type` | enum | all | yes | — | `select`, `multiselect`, `date_range`, `dimension`, `number`, or `boolean`. |
 | `label` | non-empty string | all | no | generated from name | Control label. Underscores become spaces and the first character is capitalized. |
-| `default` | type-specific | all | dimension only | `all` except dimension | Initial runtime value. |
-| `options` | mapping | select, multiselect | yes | — | Source column and SQL `NULL` presentation used to load UI values. |
-| `empty_behavior` | enum | select, multiselect | no | `none` | SQL behavior for an empty selection: `all` or `none`. A selectable SQL `NULL` is not an empty selection. |
-| `control` | enum | select, multiselect | no | type-specific | Visual control mode. |
-| `choices` | mapping | dimension | yes | — | Static allowlist mapping choice names to SQL fields. |
-| `allow_none` | boolean | dimension | no | `false` | Adds a `Nothing` choice that substitutes an empty SQL string. |
-| `allow_all` | boolean | select | no | `true` | Whether the single-select control offers the special `All` value. |
+| `description` | non-empty string | all | no | none | Optional explanation shown via an info (`i`) tooltip next to the parameter label on hover, focus, or click. Blank whitespace is rejected. |
+| `default` | type-specific | all | `dimension`, `number`, `boolean`, and `select` with `allow_all: false` | `all` otherwise | Initial runtime value. |
+| `options` | mapping | `select` (when `choices` is omitted), `multiselect` | yes for `multiselect`; one of `options` or `choices` for `select` | — | Source column and SQL `NULL` presentation used to load UI values. |
+| `empty_behavior` | enum | `select`, `multiselect` | no | `none` | SQL behavior for an empty selection in `in_filter`: `all` or `none`. A selectable SQL `NULL` is not an empty selection. |
+| `control` | enum | `select`, `multiselect`, `number` | no | type-specific | Visual control mode. |
+| `choices` | mapping or list | `dimension`, `select` (when `options` is omitted) | yes for `dimension`; one of `options` or `choices` for `select` | — | Static allowlist of SQL fields (`dimension`) or concrete scalar options (`select`). |
+| `allow_none` | boolean | `dimension` | no | `false` | Adds a `Nothing` choice that substitutes an empty SQL string. |
+| `allow_all` | boolean | `select` | no | `true` with `options`; `false` with `choices` | Whether the single-select control offers the special `All` value. |
+| `min` | finite number | `number` | yes for `control: slider` | none | Lower numeric bound (canonical units). Must be less than `max` when both are set. |
+| `max` | finite number | `number` | yes for `control: slider` | none | Upper numeric bound (canonical units). Must be greater than `min` when both are set. |
+| `step` | positive finite number | `number` | no | derived for `slider`; unrestricted for `input` | Increment step (canonical units). |
+| `format` | enum | `number` | no | `number` | Display formatting: `number`, `percent`, or `currency`. |
+| `currency` | 3-letter ISO 4217 code | `number` with `format: currency` | no | `USD` when `format: currency` | Currency adornment and filter-context formatting. Rejected unless `format: currency`. |
 
 Fields accepted by only one group of parameter types cannot be declared on
-other types. For example, `date_range` rejects `options`, `empty_behavior`, and
-`control`; non-dimension parameters reject `choices` and `allow_none`, and
-non-select parameters reject `allow_all`.
+other types. For example, `date_range` and `boolean` reject `options`,
+`empty_behavior`, and `control`; non-dimension parameters reject `allow_none`;
+non-select parameters reject `allow_all`; only `dimension` and `select` accept
+`choices`; and only `number` accepts `min`, `max`, `step`, `format`, and
+`currency`.
 
-The compiler validates dimension defaults completely and rejects a null
+The compiler validates `dimension`, `number`, `boolean`, and static-`choices`
+`select` defaults completely, and rejects a null source-backed
 select/multiselect default when `options.include_null` is `false`. It does not
-currently check other select/multiselect defaults against loaded source options
-or validate the internal shape of a date-range default. Use the documented
-shapes below; an invalid value can produce a `None` control summary or a runtime
-SQL error.
+currently check other source-backed select/multiselect defaults against loaded
+source options or validate the internal shape of a date-range default. Use the
+documented shapes below; an invalid value can produce a `None` control summary
+or a runtime SQL error.
 
 ## `select`
 
-A single source-value filter. Its runtime value is one scalar value, SQL
-`NULL`, or the special string `all`.
+A single-value parameter backed either by a configured data source column
+(`options`) or by a static list/mapping of scalar values (`choices`). Its
+runtime value is one scalar value, SQL `NULL` (only with `options.include_null:
+true`), or the special string `all` (when `allow_all: true`).
+
+Source-backed example:
 
 ```yaml
 params:
@@ -53,15 +66,38 @@ params:
       null_label: "(Null)"
 ```
 
+Static choices example (no source table required; usable in both `param()` and
+`in_filter()`):
+
+```yaml
+params:
+  pricing_mode:
+    type: select
+    label: Pricing mode
+    description: "Pricing tier model used in revenue projection"
+    default: tiered
+    choices:
+      flat: Flat rate
+      tiered: Tiered pricing
+      freemium: Freemium
+  horizon_months:
+    type: select
+    label: Forecast horizon
+    default: 12
+    choices: [3, 6, 12]
+```
+
 | Field | Required | Default | Allowed values / shape |
 | --- | --- | --- | --- |
 | `type` | yes | — | `select` |
 | `label` | no | generated | Non-empty string. |
-| `default` | no | `all` | `all`, one scalar source value, or `null` when `options.include_null` is `true`. |
-| `options` | yes | — | See [Options source](#options-source). |
+| `description` | no | none | Non-empty string shown in an info tooltip next to the label. |
+| `default` | when `allow_all: false` | `all` (when `allow_all: true`) | `all`, one scalar value, or `null` when `options.include_null` is `true`. Validated against declared `choices` when using static choices. |
+| `options` | one of `options` or `choices` | — | See [Options source](#options-source). Mutually exclusive with `choices`. |
+| `choices` | one of `options` or `choices` | — | Non-empty mapping of `scalar: label`, list of unique non-empty strings or finite numbers, or list of `{value, label}` objects. Booleans, nulls, duplicates, and the reserved value `all` are rejected. |
 | `empty_behavior` | no | `none` | `none` or `all` |
-| `control` | no | `dropdown` | `dropdown`, `radio`, or `auto` |
-| `allow_all` | no | `true` | Boolean. When `false`, `default` must be a concrete source value. |
+| `control` | no | `dropdown` with `options`; `auto` with `choices` | `dropdown`, `radio`, or `auto` |
+| `allow_all` | no | `true` with `options`; `false` with `choices` | Boolean. When `false`, `default` must be a concrete non-`all` value. |
 
 Control modes:
 
@@ -256,6 +292,89 @@ legend swatch; this is expected.
 When the stable alias produced by `dimension()` is used as a chart `group` or
 `color`, the legend title becomes `<parameter label>: <choice label>`. Missing
 labels fall back to the generated parameter label and choice `field`.
+
+## `number`
+
+A finite numeric parameter used with [`{{ param(name) }}`](sql.md#param) for
+what-if assumptions, thresholds, and model inputs.
+
+```yaml
+params:
+  uplift:
+    type: number
+    label: Conversion uplift
+    description: "A/B Q3, medium confidence"
+    min: 0
+    max: 0.2
+    step: 0.005
+    default: 0.05
+    control: slider
+    format: percent
+  marketing_budget:
+    type: number
+    label: Monthly budget
+    control: input
+    min: 0
+    default: 10000
+    format: currency
+    currency: USD
+```
+
+| Field | Required | Default | Allowed values / shape |
+| --- | --- | --- | --- |
+| `type` | yes | — | `number` |
+| `label` | no | generated | Non-empty string. |
+| `description` | no | none | Non-empty string shown in an info tooltip next to the label. |
+| `default` | yes | — | Finite number (booleans are rejected). Must lie within `[min, max]` when bounds are set. |
+| `control` | no | `slider` | `slider` or `input`. |
+| `min` | yes for `slider` | none | Finite lower bound (canonical units). Must be less than `max`. |
+| `max` | yes for `slider` | none | Finite upper bound (canonical units). Must be greater than `min`. |
+| `step` | no | derived for `slider`; any for `input` | Positive finite increment (canonical units). |
+| `format` | no | `number` | `number`, `percent`, or `currency`. |
+| `currency` | no | `USD` when `format: currency` | Three-letter ISO 4217 code (uppercased). Rejected unless `format: currency`. |
+
+Control modes and formatting:
+
+- `slider` renders a range slider paired with an editable numeric input. Both
+  `min` and `max` are required. If `step` is omitted on a slider, motor uses
+  `0.01` for `format: percent` when `max - min <= 1`, `1` when `min`, `max`, and
+  `default` are integers with `max - min >= 2` (and `format` is not `percent`),
+  otherwise `(max - min) / 100`.
+- `input` renders an editable numeric input without a slider; `min` and `max`
+  are optional.
+- With `format: percent`, YAML fields (`min`, `max`, `step`, `default`),
+  runtime state, and SQL values all remain canonical ratios (for example
+  `0.05`). The UI displays and accepts percentage numbers (`5` with a `%`
+  suffix) and converts back to canonical ratios.
+- Live typing and slider dragging debounce query execution by ~120 ms while
+  keeping the paired numeric input synchronized immediately. Committing via
+  release (`change`), blur, or Enter executes immediately and clamps out-of-range
+  values to `[min, max]`.
+
+## `boolean`
+
+A true/false toggle parameter used with [`{{ param(name) }}`](sql.md#param) to
+enable or disable model hypotheses or calculation branches.
+
+```yaml
+params:
+  include_cannibalization:
+    type: boolean
+    label: Cannibalization
+    description: "Account for migration from the base plan"
+    default: true
+```
+
+| Field | Required | Default | Allowed values / shape |
+| --- | --- | --- | --- |
+| `type` | yes | — | `boolean` |
+| `label` | no | generated | Non-empty string. |
+| `description` | no | none | Non-empty string shown in an info tooltip next to the label. |
+| `default` | yes | — | Strict YAML boolean (`true` or `false`). |
+
+`boolean` rejects `options`, `empty_behavior`, `control`, `choices`,
+`allow_none`, `allow_all`, and numeric fields. The control is always a switch
+toggle displaying `On` / `Off`.
 
 ## Rendering parameters with `Filters`
 

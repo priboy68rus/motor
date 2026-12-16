@@ -3,6 +3,14 @@ import type { ChartHandle } from "./charts/vegaAdapter";
 import { downloadComponentCsv, downloadComponentXlsx } from "./csvDownload";
 import { supportsFilterContext } from "./filterContext";
 import { ChartFilterTooltip } from "./filterTooltip";
+import {
+  clampNumberParam,
+  effectiveSliderStep,
+  numberInputAdornment,
+  toCanonicalNumber,
+  toDisplayNumber,
+} from "./numberParam";
+import { ParamDescriptionTooltip } from "./paramDescriptionTooltip";
 import type { RuntimeMetrics, RuntimeMetricsSnapshot } from "./runtimeMetrics";
 import { trackSidebarViewportHeight } from "./sidebarViewport";
 import {
@@ -28,6 +36,7 @@ import type {
 type ParamChangeHandler = (name: string, value: unknown, sourceComponentId?: string) => void;
 type ParamResetHandler = (names: readonly string[]) => void;
 const AUTO_DROPDOWN_THRESHOLD = 8;
+const NUMBER_DEBOUNCE_MS = 120;
 let radioGroupSequence = 0;
 
 function text(tag: string, value: string, className?: string): HTMLElement {
@@ -479,12 +488,25 @@ function filterOptionLabel(param: ParamSpec, value: unknown): string {
   return value === null ? (param.options?.null_label ?? "(Null)") : String(value);
 }
 
-function filterField(name: string, label?: string): { field: HTMLElement; controls: HTMLElement } {
+function filterField(
+  name: string,
+  param: ParamSpec,
+  descriptionTooltip?: ParamDescriptionTooltip,
+): { field: HTMLElement; controls: HTMLElement } {
   const field = document.createElement("fieldset");
   field.className = "motor-filter";
   field.dataset.paramName = name;
   const legend = document.createElement("legend");
-  legend.textContent = label ?? paramLabel(name);
+  const labelText = param.label ?? paramLabel(name);
+  if (param.description && descriptionTooltip) {
+    const row = document.createElement("span");
+    row.className = "motor-filter-legend-row";
+    row.append(text("span", labelText));
+    descriptionTooltip.attach(row, labelText, param.description);
+    legend.append(row);
+  } else {
+    legend.textContent = labelText;
+  }
   const controls = document.createElement("div");
   controls.className = "motor-filter-controls";
   field.append(legend, controls);
@@ -598,8 +620,9 @@ function renderMultiselect(
   options: unknown[],
   value: unknown,
   onChange: ParamChangeHandler,
+  descriptionTooltip?: ParamDescriptionTooltip,
 ): HTMLElement {
-  const { field, controls } = filterField(name, param.label);
+  const { field, controls } = filterField(name, param, descriptionTooltip);
   const useDropdown =
     param.control === "dropdown" ||
     (param.control !== "checkboxes" && options.length > AUTO_DROPDOWN_THRESHOLD);
@@ -685,12 +708,16 @@ function renderSelect(
   options: unknown[],
   value: unknown,
   onChange: ParamChangeHandler,
+  descriptionTooltip?: ParamDescriptionTooltip,
 ): HTMLElement {
-  const { field, controls } = filterField(name, param.label);
+  const { field, controls } = filterField(name, param, descriptionTooltip);
+  const selectEntries: Array<{ value: unknown; displayLabel: string }> = Array.isArray(param.choices)
+    ? param.choices.map((choice) => ({ value: choice.value, displayLabel: choice.label }))
+    : options.map((option) => ({ value: option, displayLabel: filterOptionLabel(param, option) }));
   const useDropdown =
     param.control == null ||
     param.control === "dropdown" ||
-    (param.control === "auto" && options.length > AUTO_DROPDOWN_THRESHOLD);
+    (param.control === "auto" && selectEntries.length > AUTO_DROPDOWN_THRESHOLD);
   let optionList = controls;
   let details: HTMLDetailsElement | undefined;
   let summary: HTMLElement | undefined;
@@ -708,13 +735,12 @@ function renderSelect(
     all.input.checked = value === "all";
     optionList.append(all.label);
   }
-  const optionInputs = options.map((option) => {
-    const label = filterOptionLabel(param, option);
-    const control = radio(label, groupName);
-    control.label.dataset.filterValue = label;
-    control.input.checked = value !== "all" && valueKey(option) === valueKey(value);
+  const optionInputs = selectEntries.map((entry) => {
+    const control = radio(entry.displayLabel, groupName);
+    control.label.dataset.filterValue = entry.displayLabel;
+    control.input.checked = value !== "all" && valueKey(entry.value) === valueKey(value);
     optionList.append(control.label);
-    return { input: control.input, value: option, displayLabel: label };
+    return { input: control.input, value: entry.value, displayLabel: entry.displayLabel };
   });
   const selected = optionInputs.find((option) => option.input.checked);
   if (summary) {
@@ -748,8 +774,9 @@ function renderDateRange(
   param: ParamSpec,
   value: unknown,
   onChange: ParamChangeHandler,
+  descriptionTooltip?: ParamDescriptionTooltip,
 ): HTMLElement {
-  const { field, controls } = filterField(name, param.label);
+  const { field, controls } = filterField(name, param, descriptionTooltip);
   controls.classList.add("motor-date-range");
   const range = value && typeof value === "object" ? (value as { start?: unknown; end?: unknown }) : {};
   const start = document.createElement("input");
@@ -774,8 +801,9 @@ function renderDimension(
   param: ParamSpec,
   value: unknown,
   onChange: ParamChangeHandler,
+  descriptionTooltip?: ParamDescriptionTooltip,
 ): HTMLElement {
-  const { field, controls } = filterField(name, param.label);
+  const { field, controls } = filterField(name, param, descriptionTooltip);
   const { details, summary, optionList } = filterDropdown(name, controls);
   const groupName = `motor-dimension-${name}-${radioGroupSequence++}`;
   let none: ReturnType<typeof radio> | undefined;
@@ -784,7 +812,8 @@ function renderDimension(
     none.input.checked = value === "none";
     optionList.append(none.label);
   }
-  const choices = Object.entries(param.choices ?? {}).map(([choiceName, choice]) => {
+  const dimensionChoices = param.choices && !Array.isArray(param.choices) ? param.choices : {};
+  const choices = Object.entries(dimensionChoices).map(([choiceName, choice]) => {
     const labelText = choice.label ?? choice.field;
     const control = radio(labelText, groupName);
     control.label.dataset.filterValue = `${labelText} ${choiceName} ${choice.field}`;
@@ -814,6 +843,165 @@ function renderDimension(
       onChange(name, choice.value);
     });
   }
+  return field;
+}
+
+function renderNumber(
+  name: string,
+  param: ParamSpec,
+  value: unknown,
+  onChange: ParamChangeHandler,
+  descriptionTooltip?: ParamDescriptionTooltip,
+): HTMLElement {
+  const { field, controls } = filterField(name, param, descriptionTooltip);
+  const isSlider = param.control !== "input";
+  controls.classList.add("motor-number-controls");
+  if (!isSlider) controls.classList.add("is-input-only");
+
+  const current =
+    typeof value === "number" && Number.isFinite(value)
+      ? value
+      : typeof param.default === "number" && Number.isFinite(param.default)
+        ? param.default
+        : 0;
+  const labelText = param.label ?? paramLabel(name);
+
+  let slider: HTMLInputElement | undefined;
+  if (isSlider && typeof param.min === "number" && typeof param.max === "number") {
+    slider = document.createElement("input");
+    slider.type = "range";
+    slider.className = "motor-number-slider";
+    slider.min = String(toDisplayNumber(param, param.min));
+    slider.max = String(toDisplayNumber(param, param.max));
+    slider.step = String(toDisplayNumber(param, effectiveSliderStep(param)));
+    slider.value = String(toDisplayNumber(param, current));
+    slider.setAttribute("aria-label", `${labelText} slider`);
+    controls.append(slider);
+  }
+
+  const inputWrap = document.createElement("div");
+  inputWrap.className = "motor-number-input-wrap";
+  const numberInput = document.createElement("input");
+  numberInput.type = "number";
+  numberInput.className = "motor-number-input";
+  if (typeof param.min === "number") numberInput.min = String(toDisplayNumber(param, param.min));
+  if (typeof param.max === "number") numberInput.max = String(toDisplayNumber(param, param.max));
+  numberInput.step =
+    typeof param.step === "number" ? String(toDisplayNumber(param, param.step)) : "any";
+  numberInput.value = String(toDisplayNumber(param, current));
+  numberInput.setAttribute("aria-label", labelText);
+  inputWrap.append(numberInput);
+  const adornment = numberInputAdornment(param);
+  if (adornment) {
+    inputWrap.append(text("span", adornment, "motor-number-adornment"));
+  }
+  controls.append(inputWrap);
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let lastEmitted = current;
+  const clearTimer = (): void => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+  };
+  const emitNow = (canonical: number): void => {
+    clearTimer();
+    if (!field.isConnected) return;
+    if (canonical === lastEmitted) return;
+    lastEmitted = canonical;
+    onChange(name, canonical);
+  };
+  const scheduleEmit = (canonical: number): void => {
+    clearTimer();
+    timer = setTimeout(() => {
+      timer = undefined;
+      emitNow(canonical);
+    }, NUMBER_DEBOUNCE_MS);
+  };
+
+  if (slider) {
+    const readSlider = (): number =>
+      clampNumberParam(param, toCanonicalNumber(param, Number(slider.value)));
+    slider.addEventListener("input", () => {
+      const canonical = readSlider();
+      numberInput.value = String(toDisplayNumber(param, canonical));
+      scheduleEmit(canonical);
+    });
+    slider.addEventListener("change", () => {
+      const canonical = readSlider();
+      numberInput.value = String(toDisplayNumber(param, canonical));
+      emitNow(canonical);
+    });
+  }
+
+  const commitInput = (): void => {
+    const raw = numberInput.value.trim();
+    const parsed = raw === "" ? Number.NaN : Number(raw);
+    if (!Number.isFinite(parsed)) {
+      clearTimer();
+      const restored = String(toDisplayNumber(param, lastEmitted));
+      numberInput.value = restored;
+      if (slider) slider.value = restored;
+      return;
+    }
+    const clamped = clampNumberParam(param, toCanonicalNumber(param, parsed));
+    const display = String(toDisplayNumber(param, clamped));
+    numberInput.value = display;
+    if (slider) slider.value = display;
+    emitNow(clamped);
+  };
+
+  numberInput.addEventListener("input", () => {
+    const raw = numberInput.value.trim();
+    if (raw === "") return;
+    const parsed = Number(raw);
+    if (!Number.isFinite(parsed)) return;
+    const canonical = toCanonicalNumber(param, parsed);
+    if (typeof param.min === "number" && canonical < param.min) return;
+    if (typeof param.max === "number" && canonical > param.max) return;
+    if (slider) slider.value = String(toDisplayNumber(param, canonical));
+    scheduleEmit(canonical);
+  });
+  numberInput.addEventListener("change", commitInput);
+  numberInput.addEventListener("blur", commitInput);
+  numberInput.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") commitInput();
+  });
+
+  return field;
+}
+
+function renderBoolean(
+  name: string,
+  param: ParamSpec,
+  value: unknown,
+  onChange: ParamChangeHandler,
+  descriptionTooltip?: ParamDescriptionTooltip,
+): HTMLElement {
+  const { field, controls } = filterField(name, param, descriptionTooltip);
+  controls.classList.add("motor-boolean-controls");
+  const toggle = document.createElement("label");
+  toggle.className = "motor-toggle";
+  const input = document.createElement("input");
+  input.type = "checkbox";
+  input.className = "motor-toggle-input";
+  input.setAttribute("role", "switch");
+  input.checked = value === true;
+  input.setAttribute("aria-label", param.label ?? paramLabel(name));
+  const track = document.createElement("span");
+  track.className = "motor-toggle-track";
+  track.setAttribute("aria-hidden", "true");
+  const thumb = document.createElement("span");
+  thumb.className = "motor-toggle-thumb";
+  track.append(thumb);
+  const stateLabel = text("span", input.checked ? "On" : "Off", "motor-toggle-state");
+  input.addEventListener("change", () => {
+    stateLabel.textContent = input.checked ? "On" : "Off";
+    onChange(name, input.checked);
+  });
+  toggle.append(input, track, stateLabel);
+  controls.append(toggle);
   return field;
 }
 
@@ -859,6 +1047,7 @@ function renderFilters(
   options: ParamOptions,
   onChange: ParamChangeHandler,
   onReset: ParamResetHandler,
+  descriptionTooltip?: ParamDescriptionTooltip,
 ): void {
   element.className = "motor-card motor-filters";
   const names = uniqueParamNames(filterParamNames(component));
@@ -890,13 +1079,21 @@ function renderFilters(
     const param = spec.params[name];
     if (!param) continue;
     if (param.type === "multiselect") {
-      fields.append(renderMultiselect(name, param, options[name] ?? [], values[name], handleChange));
+      fields.append(
+        renderMultiselect(name, param, options[name] ?? [], values[name], handleChange, descriptionTooltip),
+      );
     } else if (param.type === "select") {
-      fields.append(renderSelect(name, param, options[name] ?? [], values[name], handleChange));
+      fields.append(
+        renderSelect(name, param, options[name] ?? [], values[name], handleChange, descriptionTooltip),
+      );
     } else if (param.type === "date_range") {
-      fields.append(renderDateRange(name, param, values[name], handleChange));
+      fields.append(renderDateRange(name, param, values[name], handleChange, descriptionTooltip));
+    } else if (param.type === "number") {
+      fields.append(renderNumber(name, param, values[name], handleChange, descriptionTooltip));
+    } else if (param.type === "boolean") {
+      fields.append(renderBoolean(name, param, values[name], handleChange, descriptionTooltip));
     } else {
-      fields.append(renderDimension(name, param, values[name], handleChange));
+      fields.append(renderDimension(name, param, values[name], handleChange, descriptionTooltip));
     }
   }
   element.append(fields);
@@ -904,6 +1101,7 @@ function renderFilters(
 
 export class ReportRenderer {
   private chartFilters: ChartFilterTooltip;
+  private paramDescriptions: ParamDescriptionTooltip;
   private elements = new Map<string, HTMLElement>();
   private chartHandles = new Map<string, ChartHandle>();
   private componentTabs = new Map<string, { tabsetId: string; tabId: string }>();
@@ -926,6 +1124,7 @@ export class ReportRenderer {
     private runtimeMetrics?: RuntimeMetrics,
   ) {
     this.chartFilters = new ChartFilterTooltip(root, spec);
+    this.paramDescriptions = new ParamDescriptionTooltip(root);
   }
 
   async mount(
@@ -935,6 +1134,7 @@ export class ReportRenderer {
     options: ParamOptions,
   ): Promise<void> {
     this.chartFilters.reset(values);
+    this.paramDescriptions.reset();
     this.latestResults = results;
     this.latestErrors = errors;
     this.latestValues = values;
@@ -1254,11 +1454,12 @@ export class ReportRenderer {
       const param = this.spec.params[paramName];
       if (!param || param.type !== "dimension") continue;
       const value = values[paramName];
+      const dimensionChoices = param.choices && !Array.isArray(param.choices) ? param.choices : undefined;
       const choiceLabel =
         value === "none"
           ? "Nothing"
           : typeof value === "string"
-            ? (param.choices?.[value]?.label ?? param.choices?.[value]?.field)
+            ? (dimensionChoices?.[value]?.label ?? dimensionChoices?.[value]?.field)
             : undefined;
       if (!choiceLabel) continue;
       titles[field] = `${param.label ?? paramLabel(paramName)}: ${choiceLabel}`;
@@ -1303,6 +1504,7 @@ export class ReportRenderer {
         options,
         (name, value) => this.onParamChange(name, value, component.id),
         (names) => this.onParamReset(names),
+        this.paramDescriptions,
       );
     } else if (component.query && errors[component.query]) {
       element.className = "motor-card motor-component-error";

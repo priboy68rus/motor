@@ -396,7 +396,7 @@ The panel has up to three sections, in this order; empty sections are omitted:
 | Section | Contents |
 | --- | --- |
 | `Breakdown` | Dependent `dimension` parameters. `None` still belongs here when the query uses that parameter. |
-| `Filters` | Dependent `select`, `multiselect`, and `date_range` parameters, including filters currently set to `All`. |
+| `Filters` | Dependent `select`, `multiselect`, `date_range`, `number`, and `boolean` parameters, including filters currently set to `All`. |
 | `Not applied` | All other declared parameters, including dimensions and controls in other tabs. |
 
 Dependencies come from the query's compiled `depends_on.params`, including
@@ -417,7 +417,7 @@ Each parameter appears once, with the following information:
 | --- | --- |
 | Source icons (left) | Sidebar, this tab, another tab, or report content outside tabs. Icon tooltips and accessible labels identify the location, including the tab title. Clicking/tapping an icon or activating it with the keyboard reveals the locations as text. A parameter with controls in multiple locations shows each distinct source. A parameter without a `Filters` control is identified as `Report parameter (no control)`. |
 | Name | Parameter `label`, falling back to its name with underscores replaced by spaces and the first letter capitalized. |
-| Current value | A scalar, selected dimension choice label (falling back to its field), or inclusive start/end dates. `all` displays as `All`; a disabled dimension as `None`; SQL null uses `options.null_label` or `(Null)`. An empty multiselect displays `All` with `empty_behavior: all`, otherwise `None`. |
+| Current value | A scalar, formatted `number` value (`percent`/`currency`/`number`), `On`/`Off` for `boolean`, selected `select` choice label, selected dimension choice label (falling back to its field), or inclusive start/end dates. `all` displays as `All`; a disabled dimension as `None`; SQL null uses `options.null_label` or `(Null)`. An empty multiselect displays `All` with `empty_behavior: all`, otherwise `None`. |
 | Long values | Multiple selected values are listed when they fit, otherwise summarized as `Multiple · N`. Every value can be clicked/tapped or expanded with the keyboard to read its full text; hovering also exposes the full value. |
 | `Default` mark | Shown only when the current value equals the declared default. Multiselect comparison ignores selection order; date ranges compare both bounds. A default value can still restrict data. |
 

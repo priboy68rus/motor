@@ -108,11 +108,35 @@
     .motor-filter-reset:disabled { opacity: .45; cursor: default; }
     .motor-filter-list { display: flex; flex-wrap: wrap; gap: 20px 28px; align-items: flex-start; }
     .motor-filter { min-width: 180px; margin: 0; padding: 0; border: 0; }
-    .motor-filter legend { margin-bottom: 8px; color: #524a41; font-size: .82rem; font-weight: 650; }
+    .motor-filter legend { margin-bottom: 8px; padding: 0; color: #524a41; font-size: .82rem; font-weight: 650; }
+    .motor-filter-legend-row { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; }
+    .motor-param-info { appearance: none; display: inline-flex; flex: 0 0 auto; width: 18px; height: 18px; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: 999px; padding: 0; color: #8c857a; background: transparent; cursor: pointer; transition: color .12s ease, background .12s ease, border-color .12s ease; }
+    .motor-param-info svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+    .motor-param-info:hover, .motor-param-info:focus-visible, .motor-param-info[aria-expanded="true"] { border-color: var(--motor-accent-border); color: var(--motor-accent-strong); background: var(--motor-accent-subtle); outline: none; }
+    .motor-param-info:focus-visible { outline: 2px solid var(--motor-accent); outline-offset: 1px; }
+    .motor-param-description-tooltip { position: fixed; z-index: 1150; box-sizing: border-box; max-width: min(280px, calc(100vw - 16px)); padding: 8px 10px; border: 1px solid #3d372f; border-radius: 8px; color: #f4f0e9; background: #262220f2; box-shadow: 0 8px 24px #26222040; font-size: .78rem; line-height: 1.4; overflow-wrap: anywhere; pointer-events: none; }
+    .motor-param-description-tooltip[hidden] { display: none; }
     .motor-filter-controls { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
     .motor-filter-option { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
     .motor-filter-option input { margin: 0; accent-color: var(--motor-accent); }
     .motor-select, .motor-date-range input { min-height: 36px; border: 1px solid #d6cec0; border-radius: 7px; padding: 6px 9px; background: #fffdf9; color: inherit; }
+    .motor-number-controls { display: flex; flex-wrap: nowrap; align-items: center; gap: 10px; min-width: 220px; }
+    .motor-number-controls.is-input-only { min-width: 0; }
+    .motor-number-slider { flex: 1 1 110px; min-width: 80px; margin: 0; accent-color: var(--motor-accent); cursor: pointer; }
+    .motor-number-input-wrap { display: inline-flex; flex: 0 0 auto; align-items: center; box-sizing: border-box; min-height: 34px; border: 1px solid #d6cec0; border-radius: 7px; padding: 0 8px; background: #fffdf9; transition: border-color .12s ease; }
+    .motor-number-input-wrap:focus-within { border-color: var(--motor-accent); outline: 2px solid var(--motor-accent); outline-offset: 1px; }
+    .motor-number-input { box-sizing: border-box; width: 78px; min-width: 0; border: 0; padding: 5px 0; background: transparent; color: inherit; font: inherit; font-size: .85rem; font-variant-numeric: tabular-nums; text-align: right; outline: none; }
+    .motor-number-controls.is-input-only .motor-number-input { width: 112px; }
+    .motor-number-adornment { margin-left: 4px; color: #8c857a; font-size: .8rem; font-weight: 500; user-select: none; }
+    .motor-boolean-controls { min-height: 34px; }
+    .motor-toggle { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; user-select: none; }
+    .motor-toggle-input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; pointer-events: none; }
+    .motor-toggle-track { position: relative; display: inline-flex; flex: 0 0 auto; width: 38px; height: 22px; align-items: center; border-radius: 999px; background: #d6cec0; transition: background .15s ease; }
+    .motor-toggle-thumb { position: absolute; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fffdf9; box-shadow: 0 1px 2px #26222033; transition: transform .15s ease; }
+    .motor-toggle-input:checked + .motor-toggle-track { background: var(--motor-accent); }
+    .motor-toggle-input:checked + .motor-toggle-track .motor-toggle-thumb { transform: translateX(16px); }
+    .motor-toggle-input:focus-visible + .motor-toggle-track { outline: 2px solid var(--motor-accent); outline-offset: 2px; }
+    .motor-toggle-state { color: #524a41; font-size: .84rem; font-weight: 500; }
     .motor-multiselect-dropdown-controls { display: block; }
     .motor-multiselect-dropdown { box-sizing: border-box; position: relative; width: 240px; max-width: 100%; }
     .motor-multiselect-dropdown summary { box-sizing: border-box; min-height: 36px; border: 1px solid #d6cec0; border-radius: 7px; padding: 7px 34px 7px 10px; background: #fffdf9; cursor: pointer; list-style: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; position: relative; }
@@ -140,6 +164,9 @@
     .motor-sidebar .motor-filter { width: 100%; }
     .motor-sidebar .motor-radio-controls { flex-direction: column; align-items: flex-start; }
     .motor-sidebar .motor-multiselect-dropdown { width: 100%; max-width: 100%; }
+    .motor-sidebar .motor-number-controls { width: 100%; min-width: 0; }
+    .motor-sidebar .motor-number-controls.is-input-only .motor-number-input-wrap { width: 100%; }
+    .motor-sidebar .motor-number-controls.is-input-only .motor-number-input { flex: 1 1 auto; width: auto; }
     .motor-text-body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
     .motor-report-content { min-width: 0; }
     .motor-tabs { min-width: 0; margin: 16px 0; }
@@ -230,6 +257,7 @@
       .motor-row { grid-template-columns: minmax(0, 1fr); }
       .motor-spacer { display: none; }
       .motor-filter-list, .motor-filter-controls { display: grid; grid-template-columns: minmax(0, 1fr); }
+      .motor-number-controls { display: flex; min-width: 0; }
       .motor-filter { min-width: 0; }
       .motor-multiselect-dropdown { width: 100%; }
     }
