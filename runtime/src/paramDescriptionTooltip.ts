@@ -104,6 +104,28 @@ export class ParamDescriptionTooltip {
     container.append(button);
   }
 
+  attachHover(button: HTMLButtonElement, description: string): void {
+    const show = (): void => {
+      if (this.active && this.active.button !== button) {
+        this.active.button.setAttribute("aria-expanded", "false");
+        this.active.button.removeAttribute("aria-describedby");
+      }
+      this.active = { button, pinned: false };
+      this.panel.textContent = description;
+      this.panel.hidden = false;
+      button.setAttribute("aria-describedby", this.panel.id);
+      this.position();
+    };
+    button.addEventListener("mouseenter", show);
+    button.addEventListener("mouseleave", () => {
+      if (this.active?.button === button) this.close();
+    });
+    button.addEventListener("focus", show);
+    button.addEventListener("blur", () => {
+      if (this.active?.button === button) this.close();
+    });
+  }
+
   private position(): void {
     if (!this.active || this.panel.hidden) return;
     const { button } = this.active;

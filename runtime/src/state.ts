@@ -2,6 +2,12 @@ import type { ReportRenderer } from "./components";
 import type { DuckDBRunner } from "./duckdbRunner";
 import type { RuntimeMetrics } from "./runtimeMetrics";
 import type { ParamOptions, ParamValues, QueryResults, ReportSpec } from "./types";
+import {
+  decodeParamsFromHash,
+  encodeParamsToHash,
+  readWindowHash,
+  writeWindowHash,
+} from "./urlState";
 
 function sameValue(left: unknown, right: unknown): boolean {
   return JSON.stringify(left) === JSON.stringify(right);
@@ -53,6 +59,7 @@ export class ReportController {
   private stateVersion = 0;
   private pendingQueries = new Set<string>();
   private draining = false;
+  private hashChangeListener?: () => void;
 
   constructor(
     private spec: ReportSpec,
@@ -62,7 +69,7 @@ export class ReportController {
     private metrics?: RuntimeMetrics,
   ) {
     this.values = Object.fromEntries(
-      Object.entries(spec.params).map(([name, param]) => [name, param.default]),
+      Object.entries(spec.params).map(([name, param]) => [name, cloneParamValue(param.default)]),
     );
   }
 
@@ -70,6 +77,9 @@ export class ReportController {
     if (this.runner) {
       this.onProgress?.("Loading filter options…");
       this.options = await this.runner.loadParamOptions(this.spec, this.metrics);
+    }
+    this.hydrateFromHash(readWindowHash());
+    if (this.runner) {
       this.onProgress?.("Running report queries…");
       const queryNames = initialQueryNames(this.spec);
       const executionNames = queryClosure(this.spec, queryNames);
@@ -88,6 +98,7 @@ export class ReportController {
     else await renderReport();
     this.metrics?.finish();
     await this.renderer.updateRuntimeMetrics();
+    this.attachHashChangeListener();
   }
 
   debugParamValues(): ParamValues {
@@ -98,8 +109,25 @@ export class ReportController {
     if (!(name in this.spec.params) || sameValue(this.values[name], value)) return;
     this.values[name] = value;
     this.stateVersion += 1;
+    this.syncHash();
     void this.renderer.updateFilters(this.values, this.options, sourceComponentId);
     this.scheduleAffectedQueries(new Set([name]));
+  }
+
+  applyPreset(presetName: string): void {
+    const preset = this.spec.presets?.[presetName];
+    if (!preset) return;
+    const changed = new Set<string>();
+    for (const [name, value] of Object.entries(preset.values)) {
+      if (!(name in this.spec.params) || sameValue(this.values[name], value)) continue;
+      this.values[name] = cloneParamValue(value);
+      changed.add(name);
+    }
+    if (changed.size === 0) return;
+    this.stateVersion += 1;
+    this.syncHash();
+    void this.renderer.updateFilters(this.values, this.options);
+    this.scheduleAffectedQueries(changed);
   }
 
   resetParams(names: readonly string[]): void {
@@ -112,8 +140,45 @@ export class ReportController {
     }
     if (changed.size === 0) return;
     this.stateVersion += 1;
+    this.syncHash();
     void this.renderer.updateFilters(this.values, this.options);
     this.scheduleAffectedQueries(changed);
+  }
+
+  private hydrateFromHash(hash: string): void {
+    const overrides = decodeParamsFromHash(hash, this.spec, this.options);
+    for (const [name, value] of Object.entries(overrides)) {
+      this.values[name] = cloneParamValue(value);
+    }
+  }
+
+  private applyHash(hash: string): void {
+    const overrides = decodeParamsFromHash(hash, this.spec, this.options);
+    const changed = new Set<string>();
+    for (const [name, param] of Object.entries(this.spec.params)) {
+      const next = name in overrides ? overrides[name] : param.default;
+      if (sameValue(this.values[name], next)) continue;
+      this.values[name] = cloneParamValue(next);
+      changed.add(name);
+    }
+    if (changed.size === 0) return;
+    this.stateVersion += 1;
+    void this.renderer.updateFilters(this.values, this.options);
+    this.scheduleAffectedQueries(changed);
+  }
+
+  private syncHash(): void {
+    if (Object.keys(this.spec.params).length === 0) return;
+    writeWindowHash(encodeParamsToHash(this.spec, this.values));
+  }
+
+  private attachHashChangeListener(): void {
+    if (typeof window === "undefined" || this.hashChangeListener) return;
+    if (Object.keys(this.spec.params).length === 0) return;
+    this.hashChangeListener = () => {
+      this.applyHash(readWindowHash());
+    };
+    window.addEventListener("hashchange", this.hashChangeListener);
   }
 
   private scheduleAffectedQueries(paramNames: ReadonlySet<string>): void {

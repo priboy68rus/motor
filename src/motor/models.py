@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 import math
 import re
 from typing import Any, Literal
@@ -349,6 +349,157 @@ class ParamConfig(StrictModel):
         return self
 
 
+class PresetConfig(StrictModel):
+    label: str | None = Field(default=None, min_length=1)
+    description: str | None = Field(default=None, min_length=1)
+    values: dict[str, Any]
+
+    @field_validator("description")
+    @classmethod
+    def description_must_not_be_blank(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip():
+            raise ValueError("description must not be blank")
+        return value
+
+    @field_validator("values")
+    @classmethod
+    def values_must_not_be_empty(cls, value: dict[str, Any]) -> dict[str, Any]:
+        if not value:
+            raise ValueError("preset values must not be empty")
+        return value
+
+
+def _validate_iso_date(value: Any) -> str:
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        raise ValueError("date_range bounds must be YYYY-MM-DD strings")
+    try:
+        date.fromisoformat(value)
+    except ValueError as exc:
+        raise ValueError(f"invalid ISO date {value!r}") from exc
+    return value
+
+
+def _validate_param_value(
+    preset_name: str, param_name: str, param: ParamConfig, value: Any
+) -> None:
+    if param.type == "number":
+        if not _is_finite_number(value):
+            raise ValueError(
+                f"preset {preset_name!r} value for number parameter {param_name!r} "
+                "must be a finite number"
+            )
+        if param.min is not None and value < param.min:
+            raise ValueError(
+                f"preset {preset_name!r} value for {param_name!r} must be >= {param.min}"
+            )
+        if param.max is not None and value > param.max:
+            raise ValueError(
+                f"preset {preset_name!r} value for {param_name!r} must be <= {param.max}"
+            )
+        return
+
+    if param.type == "boolean":
+        if not isinstance(value, bool):
+            raise ValueError(
+                f"preset {preset_name!r} value for boolean parameter {param_name!r} "
+                "must be a boolean"
+            )
+        return
+
+    if param.type == "dimension":
+        if not isinstance(value, str):
+            raise ValueError(
+                f"preset {preset_name!r} value for dimension parameter {param_name!r} "
+                "must be a choice name or 'none'"
+            )
+        if value == "none":
+            if not param.allow_none:
+                raise ValueError(
+                    f"preset {preset_name!r} value 'none' for {param_name!r} "
+                    "requires allow_none: true"
+                )
+        elif value not in param.choices:
+            raise ValueError(
+                f"preset {preset_name!r} value {value!r} for {param_name!r} "
+                "is not a declared choice"
+            )
+        return
+
+    if param.type == "date_range":
+        if value == "all":
+            return
+        if not isinstance(value, dict) or set(value) != {"start", "end"}:
+            raise ValueError(
+                f"preset {preset_name!r} value for date_range parameter {param_name!r} "
+                "must be 'all' or {start, end}"
+            )
+        start = _validate_iso_date(value["start"])
+        end = _validate_iso_date(value["end"])
+        if start > end:
+            raise ValueError(
+                f"preset {preset_name!r} date_range for {param_name!r} "
+                "must have start <= end"
+            )
+        return
+
+    if param.type == "select":
+        if value == "all":
+            if not param.allow_all:
+                raise ValueError(
+                    f"preset {preset_name!r} cannot set {param_name!r} to 'all' "
+                    "when allow_all is false"
+                )
+            return
+        if param.choices is not None:
+            if not _is_static_choice_scalar(value):
+                raise ValueError(
+                    f"preset {preset_name!r} value {value!r} for {param_name!r} "
+                    "is not a declared choice"
+                )
+            choice_keys = {_choice_key(choice.value) for choice in param.choices}
+            if _choice_key(value) not in choice_keys:
+                raise ValueError(
+                    f"preset {preset_name!r} value {value!r} for {param_name!r} "
+                    "is not a declared choice"
+                )
+            return
+        if value is None:
+            if param.options is not None and not param.options.include_null:
+                raise ValueError(
+                    f"preset {preset_name!r} null value for {param_name!r} "
+                    "requires options.include_null: true"
+                )
+            return
+        if isinstance(value, (list, dict)):
+            raise ValueError(
+                f"preset {preset_name!r} value for select parameter {param_name!r} "
+                "must be a single scalar value"
+            )
+        return
+
+    if param.type == "multiselect":
+        if value == "all":
+            return
+        if not isinstance(value, list):
+            raise ValueError(
+                f"preset {preset_name!r} value for multiselect parameter {param_name!r} "
+                "must be 'all' or a list of values"
+            )
+        for item in value:
+            if item is None:
+                if param.options is not None and not param.options.include_null:
+                    raise ValueError(
+                        f"preset {preset_name!r} null value for {param_name!r} "
+                        "requires options.include_null: true"
+                    )
+            elif isinstance(item, (list, dict)):
+                raise ValueError(
+                    f"preset {preset_name!r} multiselect items for {param_name!r} "
+                    "must be scalar values"
+                )
+        return
+
+
 class ReportConfig(StrictModel):
     title: str = Field(min_length=1)
     slug: str = Field(pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
@@ -359,19 +510,31 @@ class ReportConfig(StrictModel):
     update_check: UpdateCheckConfig | None = None
     data: dict[str, DataSourceConfig] = Field(default_factory=dict)
     params: dict[str, ParamConfig] = Field(default_factory=dict)
+    presets: dict[str, PresetConfig] = Field(default_factory=dict)
 
     @field_validator("back_href")
     @classmethod
     def validate_back_href(cls, value: str | None) -> str | None:
         return navigation_href(value) if value is not None else None
 
-    @field_validator("data", "params")
+    @field_validator("data", "params", "presets")
     @classmethod
     def names_must_be_sql_identifiers(cls, value: dict[str, Any]) -> dict[str, Any]:
         for name in value:
             if not name.isidentifier():
                 raise ValueError(f"{name!r} is not a valid identifier")
         return value
+
+    @model_validator(mode="after")
+    def validate_presets(self) -> "ReportConfig":
+        for preset_name, preset in self.presets.items():
+            for param_name, value in preset.values.items():
+                if param_name not in self.params:
+                    raise ValueError(
+                        f"preset {preset_name!r} references undeclared parameter {param_name!r}"
+                    )
+                _validate_param_value(preset_name, param_name, self.params[param_name], value)
+        return self
 
     @field_validator("timezone")
     @classmethod
@@ -439,6 +602,7 @@ class ComponentSpec(StrictModel):
     type: Literal[
         "Spacer",
         "Filters",
+        "Presets",
         "Text",
         "Link",
         "DataStatus",

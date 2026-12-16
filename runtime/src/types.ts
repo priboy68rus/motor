@@ -72,6 +72,12 @@ export type ParamSpec = {
   currency?: string;
 };
 
+export type PresetSpec = {
+  label?: string;
+  description?: string;
+  values: Record<string, unknown>;
+};
+
 export type QuerySpec = {
   kind: "view" | "query";
   sql_template: string;
@@ -84,6 +90,7 @@ export type ComponentSpec = {
   type:
     | "Spacer"
     | "Filters"
+    | "Presets"
     | "Text"
     | "Link"
     | "DataStatus"
@@ -113,6 +120,7 @@ export type ReportSpec = {
   update_check?: UpdateCheckSpec | null;
   data: Record<string, { path: string }>;
   params: Record<string, ParamSpec>;
+  presets?: Record<string, PresetSpec>;
   queries: Record<string, QuerySpec>;
   components: ComponentSpec[];
   layout?: LayoutItem[];

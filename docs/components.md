@@ -59,7 +59,7 @@ create a component entry in the compiled runtime specification:
 | Attribute | Type | Required | Default | Contract |
 | --- | --- | --- | --- | --- |
 | `name` | identifier | yes | — | Report-wide unique template name such as `cohort_line`. |
-| `component` | component type | yes | — | Target type: `Spacer`, `Filters`, `Text`, `DataStatus`, `VersionBadge`, `LoadingMetrics`, `BigValue`, `Table`, `LineChart`, `BarChart`, `AreaChart`, `ScatterChart`, or `Heatmap`. |
+| `component` | component type | yes | — | Target type: `Spacer`, `Filters`, `Presets`, `Text`, `Link`, `DataStatus`, `VersionBadge`, `LoadingMetrics`, `BigValue`, `Table`, `LineChart`, `BarChart`, `AreaChart`, `ScatterChart`, or `Heatmap`. |
 | target attributes | type-specific | no | — | Any attribute supported by the target component except `id`, `template`, and `unset`. Required target attributes may be deferred to each use. |
 
 Template names are global and declaration order does not matter, so a
@@ -113,6 +113,7 @@ declared for another component type also fails compilation.
 | --- | --- | --- |
 | [`Spacer`](#spacer) | — | `id` |
 | [`Filters`](#filters) | `params` | `id`, `title`, `placement` |
+| [`Presets`](#presets) | — | `id`, `presets`, `title`, `placement` |
 | [`Text`](#text) | `text` | `id`, `title`, `placement` |
 | [`Link`](#link) | `title`, `href` | `id`, `description` |
 | [`DataStatus`](#datastatus) | — | `id` |
@@ -172,6 +173,31 @@ button for all sidebar filter parameters.
 `placement: sidebar` is valid only at the top level. See
 [Layout](layout.md#sticky-sidebar). Control types, defaults, dropdown behavior,
 and SQL semantics are documented in [Parameters](parameters.md).
+
+## `Presets`
+
+Renders scenario preset buttons declared under frontmatter `presets`.
+
+```md
+<Presets
+  presets="conservative,base,optimistic"
+  title="Scenarios"
+  placement="sidebar"
+/>
+```
+
+| Attribute | Type | Required | Default | Contract |
+| --- | --- | --- | --- | --- |
+| `presets` | comma-separated names | no | all declared presets in declaration order | Every name must exist under frontmatter `presets`. Omitting `presets` requires at least one declared preset in frontmatter. |
+| `title` | string | no | `Scenarios` | Heading. A configured non-empty value replaces the default. |
+| `placement` | enum | no | `content` | `content` or `sidebar`. |
+
+Clicking a preset applies all of its `values` in a single state update without
+changing parameters not listed in that preset. A preset button is highlighted as
+active whenever every parameter in its `values` matches the current report
+state. If a preset declares `description`, hovering or focusing its button shows
+that text in a tooltip. `placement: sidebar` is valid only at the top level.
+See [Presets](parameters.md#presets).
 
 ## `Text`
 

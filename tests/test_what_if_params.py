@@ -365,3 +365,220 @@ cross join unnest(['a', 'b']) as u(tier)
     )
     with pytest.raises(ReportValidationError, match="does not depend on a configured data source"):
         compile_report(no_source)
+
+
+def test_presets_compile_with_default_and_subset_components(tmp_path: Path) -> None:
+    (tmp_path / "metrics.csv").write_text(
+        "channel,revenue\napp,1000\nweb,500\n",
+        encoding="utf-8",
+    )
+    report = tmp_path / "report.md"
+    report.write_text(
+        """---
+title: Presets Model
+slug: presets-model
+timezone: UTC
+data:
+  metrics:
+    path: metrics.csv
+params:
+  uplift:
+    type: number
+    min: 0
+    max: 0.2
+    default: 0.05
+    format: percent
+  include_cannibalization:
+    type: boolean
+    default: false
+  pricing_mode:
+    type: select
+    default: tiered
+    choices:
+      flat: Flat rate
+      tiered: Tiered pricing
+  channel:
+    type: multiselect
+    options:
+      source: metrics
+      column: channel
+  period:
+    type: date_range
+presets:
+  conservative:
+    label: Conservative
+    description: "Downside assumptions"
+    values:
+      uplift: 0.02
+      include_cannibalization: true
+      pricing_mode: flat
+  base:
+    label: Base
+    values:
+      uplift: 0.05
+      include_cannibalization: false
+  optimistic:
+    values:
+      uplift: 0.15
+      channel: [app]
+      period:
+        start: "2026-06-01"
+        end: "2026-06-30"
+---
+```sql name=summary kind=query
+select sum(revenue * (1 + {{ param(uplift) }})) as total
+from metrics
+where {{ in_filter("channel", channel) }}
+```
+<Presets placement="sidebar" title="Scenarios" />
+<Presets presets="optimistic,base" title="Quick compare" />
+<Filters params="uplift,include_cannibalization,pricing_mode,channel,period" placement="sidebar" />
+<BigValue query="summary" value="total" title="Revenue" />
+""",
+        encoding="utf-8",
+    )
+    _, spec, _ = compile_report(report)
+    assert spec["presets"] == {
+        "conservative": {
+            "label": "Conservative",
+            "description": "Downside assumptions",
+            "values": {
+                "uplift": 0.02,
+                "include_cannibalization": True,
+                "pricing_mode": "flat",
+            },
+        },
+        "base": {
+            "label": "Base",
+            "values": {
+                "uplift": 0.05,
+                "include_cannibalization": False,
+            },
+        },
+        "optimistic": {
+            "values": {
+                "uplift": 0.15,
+                "channel": ["app"],
+                "period": {"start": "2026-06-01", "end": "2026-06-30"},
+            },
+        },
+    }
+    preset_components = [c for c in spec["components"] if c["type"] == "Presets"]
+    assert preset_components[0]["props"] == {
+        "placement": "sidebar",
+        "title": "Scenarios",
+        "presets": ["conservative", "base", "optimistic"],
+    }
+    assert preset_components[1]["props"] == {
+        "placement": "content",
+        "title": "Quick compare",
+        "presets": ["optimistic", "base"],
+    }
+
+    output_html = tmp_path / "presets.html"
+    build_report(report, output_html)
+    html = output_html.read_text(encoding="utf-8")
+    assert "motor-preset-button" in html
+
+
+@pytest.mark.parametrize(
+    ("presets_yaml", "component", "message"),
+    [
+        ("presets:\n  empty:\n    values: {}\n", '<Presets />', "preset values must not be empty"),
+        (
+            "presets:\n  bad:\n    description: '  '\n    values:\n      uplift: 0.05\n",
+            "<Presets />",
+            "description must not be blank",
+        ),
+        (
+            "presets:\n  bad:\n    values:\n      missing_param: 1\n",
+            "<Presets />",
+            "references undeclared parameter 'missing_param'",
+        ),
+        (
+            "presets:\n  bad:\n    values:\n      uplift: 0.5\n",
+            "<Presets />",
+            "must be <= 0.2",
+        ),
+        (
+            "presets:\n  bad:\n    values:\n      include_cannibalization: 'yes'\n",
+            "<Presets />",
+            "must be a boolean",
+        ),
+        (
+            "presets:\n  bad:\n    values:\n      pricing_mode: unknown\n",
+            "<Presets />",
+            "is not a declared choice",
+        ),
+        (
+            "presets:\n  bad:\n    values:\n      pricing_mode: all\n",
+            "<Presets />",
+            "when allow_all is false",
+        ),
+        (
+            "presets:\n  bad:\n    values:\n      period:\n        start: '2026-06-30'\n        end: '2026-06-01'\n",
+            "<Presets />",
+            "must have start <= end",
+        ),
+        (
+            "presets:\n  bad:\n    values:\n      period:\n        start: '2026-02-31'\n        end: '2026-03-01'\n",
+            "<Presets />",
+            "invalid ISO date",
+        ),
+        (
+            "",
+            "<Presets />",
+            "requires at least one declared preset",
+        ),
+        (
+            "presets:\n  base:\n    values:\n      uplift: 0.05\n",
+            '<Presets presets="missing" />',
+            "references undeclared presets: missing",
+        ),
+        (
+            "presets:\n  base:\n    values:\n      uplift: 0.05\n",
+            '<Presets placement="top" />',
+            "Presets placement must be one of: content, sidebar",
+        ),
+    ],
+)
+def test_presets_validation_errors(
+    tmp_path: Path, presets_yaml: str, component: str, message: str
+) -> None:
+    (tmp_path / "metrics.csv").write_text("channel,revenue\napp,1000\n", encoding="utf-8")
+    report = tmp_path / "report.md"
+    report.write_text(
+        f"""---
+title: Presets Errors
+slug: presets-errors
+timezone: UTC
+data:
+  metrics:
+    path: metrics.csv
+params:
+  uplift:
+    type: number
+    min: 0
+    max: 0.2
+    default: 0.05
+  include_cannibalization:
+    type: boolean
+    default: false
+  pricing_mode:
+    type: select
+    default: tiered
+    choices: [flat, tiered]
+  period:
+    type: date_range
+{presets_yaml}
+---
+```sql name=q kind=query
+select * from metrics
+```
+{component}
+""",
+        encoding="utf-8",
+    )
+    with pytest.raises(ReportValidationError, match=message):
+        compile_report(report)
+

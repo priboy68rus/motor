@@ -56,6 +56,7 @@ _TAB_START = re.compile(r"</?Tab\b")
 _COMPONENT_RULES: dict[str, tuple[set[str], set[str]]] = {
     "Spacer": (set(), set()),
     "Filters": ({"params"}, {"params", "title", "placement"}),
+    "Presets": (set(), {"presets", "title", "placement"}),
     "Text": ({"text"}, {"text", "title", "placement"}),
     "Link": ({"title", "href"}, {"title", "href", "description"}),
     "DataStatus": (set(), set()),
@@ -909,6 +910,28 @@ def _extract_components(
                     f"Filters references undeclared parameters: {', '.join(sorted(unknown_params))}"
                 )
             attributes["params"] = params
+        if component_type == "Presets":
+            if "presets" in attributes:
+                preset_names = [
+                    item.strip()
+                    for item in str(attributes["presets"]).split(",")
+                    if item.strip()
+                ]
+                if not preset_names:
+                    raise ReportValidationError("Presets must reference at least one preset")
+                unknown_presets = set(preset_names) - set(config.presets)
+                if unknown_presets:
+                    raise ReportValidationError(
+                        "Presets references undeclared presets: "
+                        + ", ".join(sorted(unknown_presets))
+                    )
+                attributes["presets"] = preset_names
+            else:
+                if not config.presets:
+                    raise ReportValidationError(
+                        "Presets requires at least one declared preset in frontmatter"
+                    )
+                attributes["presets"] = list(config.presets)
         if component_type == "Text" and not str(attributes["text"]).strip():
             raise ReportValidationError("Text text must not be empty")
         if component_type == "Link":
@@ -918,7 +941,7 @@ def _extract_components(
                 attributes["href"] = navigation_href(attributes["href"])
             except ValueError as exc:
                 raise ReportValidationError(f"Link href {exc}") from exc
-        if component_type in {"Filters", "Text", "LoadingMetrics"}:
+        if component_type in {"Filters", "Presets", "Text", "LoadingMetrics"}:
             placement = attributes.setdefault("placement", "content")
             if placement not in {"content", "sidebar"}:
                 raise ReportValidationError(

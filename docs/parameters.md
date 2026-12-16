@@ -397,6 +397,59 @@ frontmatter. Content `Filters` blocks reset only their own `params`; the sidebar
 has one shared reset button for all parameters shown by sidebar `Filters`
 blocks.
 
+## Presets
+
+Presets let a report expose one-click scenario buttons that apply a batch of
+parameter values at once. Declare them under frontmatter `presets` and render
+them with [`<Presets />`](components.md#presets):
+
+```yaml
+presets:
+  conservative:
+    label: Conservative
+    description: "Downside assumptions"
+    values:
+      uplift: 0.02
+      include_cannibalization: true
+  base:
+    label: Base
+    values:
+      uplift: 0.05
+      include_cannibalization: false
+  optimistic:
+    label: Optimistic
+    values:
+      uplift: 0.12
+      include_cannibalization: false
+```
+
+| Field | Type | Required | Default | Contract |
+| --- | --- | --- | --- | --- |
+| preset name | identifier | yes | — | Unique key under `presets`. |
+| `label` | non-empty string | no | generated from name | Button text. Underscores become spaces and the first character is capitalized. |
+| `description` | non-empty string | no | none | Optional text shown in a tooltip on hover or keyboard focus. Blank whitespace is rejected. |
+| `values` | non-empty mapping | yes | — | Mapping of declared parameter names to valid values for those parameters. Unknown parameters and invalid or out-of-range values fail compilation. |
+
+Presets are partial: applying a preset updates only the parameters listed in
+its `values` in one batched state transition and leaves other parameters
+unchanged. Active highlighting is derived from current values, so editing any
+parameter covered by an active preset automatically clears its active state.
+
+## URL hash state
+
+When a report declares `params`, motor automatically synchronizes non-default
+parameter values into the browser URL `#hash` using `history.replaceState`:
+
+- Default values are omitted, so a report in its default state keeps a clean
+  URL without a hash fragment.
+- Encoded examples: `#uplift=0.12&include_cannibalization=true`,
+  `#period=2026-06-01..2026-06-30`, `#country=DE&country=FR`, and
+  `#country=~none` for an empty multiselect.
+- Opening a report with a `#hash` (or editing the hash in the address bar)
+  restores valid parameter values after source options load and before initial
+  queries run. Unknown parameter names and invalid, out-of-range, or
+  unavailable values are ignored and fall back to defaults.
+
 ## Reactivity and scope
 
 - A query depends on a parameter when it uses that parameter directly in a

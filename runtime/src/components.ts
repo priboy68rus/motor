@@ -13,6 +13,7 @@ import {
 import { ParamDescriptionTooltip } from "./paramDescriptionTooltip";
 import type { RuntimeMetrics, RuntimeMetricsSnapshot } from "./runtimeMetrics";
 import { trackSidebarViewportHeight } from "./sidebarViewport";
+import { presetIsActive } from "./urlState";
 import {
   formatSignedPercent,
   formatSignedValue,
@@ -35,6 +36,7 @@ import type {
 
 type ParamChangeHandler = (name: string, value: unknown, sourceComponentId?: string) => void;
 type ParamResetHandler = (names: readonly string[]) => void;
+type PresetApplyHandler = (presetName: string) => void;
 const AUTO_DROPDOWN_THRESHOLD = 8;
 const NUMBER_DEBOUNCE_MS = 120;
 let radioGroupSequence = 0;
@@ -1099,6 +1101,46 @@ function renderFilters(
   element.append(fields);
 }
 
+function renderPresets(
+  element: HTMLElement,
+  spec: ReportSpec,
+  component: ComponentSpec,
+  values: ParamValues,
+  onApplyPreset: PresetApplyHandler,
+  descriptionTooltip?: ParamDescriptionTooltip,
+): void {
+  element.className = "motor-card motor-presets";
+  const header = document.createElement("div");
+  header.className = "motor-filter-header";
+  header.append(text("h2", component.props.title ? String(component.props.title) : "Scenarios"));
+  element.append(header);
+  const list = document.createElement("div");
+  list.className = "motor-preset-list";
+  const names = Array.isArray(component.props.presets)
+    ? uniqueParamNames(component.props.presets.map(String))
+    : Object.keys(spec.presets ?? {});
+  for (const presetName of names) {
+    const preset = spec.presets?.[presetName];
+    if (!preset) continue;
+    const active = presetIsActive(spec, preset, values);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = active ? "motor-preset-button is-active" : "motor-preset-button";
+    button.dataset.presetName = presetName;
+    button.textContent = preset.label ?? paramLabel(presetName);
+    button.setAttribute("aria-pressed", String(active));
+    if (preset.description && descriptionTooltip) {
+      descriptionTooltip.attachHover(button, preset.description);
+    }
+    button.addEventListener("click", () => {
+      closeFilterDropdowns(element.ownerDocument);
+      onApplyPreset(presetName);
+    });
+    list.append(button);
+  }
+  element.append(list);
+}
+
 export class ReportRenderer {
   private chartFilters: ChartFilterTooltip;
   private paramDescriptions: ParamDescriptionTooltip;
@@ -1122,6 +1164,7 @@ export class ReportRenderer {
     private onParamReset: ParamResetHandler,
     private onTabChange?: (queryNames: ReadonlySet<string>) => void,
     private runtimeMetrics?: RuntimeMetrics,
+    private onApplyPreset?: PresetApplyHandler,
   ) {
     this.chartFilters = new ChartFilterTooltip(root, spec);
     this.paramDescriptions = new ParamDescriptionTooltip(root);
@@ -1378,6 +1421,7 @@ export class ReportRenderer {
     this.latestValues = values;
     this.latestOptions = options;
     this.updateSidebarResetButton(values);
+    this.updatePresetButtons(values);
     this.chartFilters.update(values);
     for (const component of this.spec.components) {
       if (
@@ -1388,6 +1432,22 @@ export class ReportRenderer {
         continue;
       }
       await this.renderComponent(component, {}, {}, values, options);
+    }
+  }
+
+  private updatePresetButtons(values: ParamValues): void {
+    for (const component of this.spec.components) {
+      if (component.type !== "Presets") continue;
+      const element = this.elements.get(component.id);
+      if (!element) continue;
+      for (const button of element.querySelectorAll<HTMLButtonElement>(".motor-preset-button")) {
+        const presetName = button.dataset.presetName;
+        const preset = presetName ? this.spec.presets?.[presetName] : undefined;
+        if (!preset) continue;
+        const active = presetIsActive(this.spec, preset, values);
+        button.classList.toggle("is-active", active);
+        button.setAttribute("aria-pressed", String(active));
+      }
     }
   }
 
@@ -1404,6 +1464,7 @@ export class ReportRenderer {
     this.latestValues = values;
     this.latestOptions = options;
     this.updateSidebarResetButton(values);
+    this.updatePresetButtons(values);
     this.chartFilters.update(values);
     for (const component of this.spec.components) {
       if (
@@ -1483,7 +1544,7 @@ export class ReportRenderer {
     element.replaceChildren();
     element.removeAttribute("aria-busy");
     element.removeAttribute("aria-hidden");
-    if (component.props.title && component.type !== "Filters" && component.type !== "Link") {
+    if (component.props.title && component.type !== "Filters" && component.type !== "Presets" && component.type !== "Link") {
       element.append(text("h2", String(component.props.title)));
     }
     if (component.type === "Spacer") {
@@ -1504,6 +1565,15 @@ export class ReportRenderer {
         options,
         (name, value) => this.onParamChange(name, value, component.id),
         (names) => this.onParamReset(names),
+        this.paramDescriptions,
+      );
+    } else if (component.type === "Presets") {
+      renderPresets(
+        element,
+        this.spec,
+        component,
+        values,
+        (presetName) => this.onApplyPreset?.(presetName),
         this.paramDescriptions,
       );
     } else if (component.query && errors[component.query]) {

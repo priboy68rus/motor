@@ -61,6 +61,7 @@ async function start(): Promise<void> {
       (names) => controller?.resetParams(names),
       (queryNames) => controller?.activateQueries(queryNames),
       metrics,
+      (presetName) => controller?.applyPreset(presetName),
     );
     controller = new ReportController(spec, runner, renderer, (message) => {
       metrics.setCurrent(message);
