@@ -240,6 +240,52 @@ test("value labels distinguish all, no rows, SQL null, and the dimension disable
   );
 });
 
+test("value labels format number, boolean, and static select choices", () => {
+  assert.equal(
+    filterValueLabel(
+      { type: "boolean", default: true },
+      true,
+    ),
+    "On",
+  );
+  assert.equal(
+    filterValueLabel(
+      { type: "boolean", default: true },
+      false,
+    ),
+    "Off",
+  );
+  assert.equal(
+    filterValueLabel(
+      { type: "number", default: 0.055, min: 0, max: 0.2, step: 0.005, format: "percent" },
+      0.055,
+    ),
+    new Intl.NumberFormat(undefined, { style: "percent", maximumFractionDigits: 1 }).format(0.055),
+  );
+  assert.equal(
+    filterValueLabel(
+      { type: "number", default: 1200, control: "input", format: "currency", currency: "USD" },
+      1200,
+    ),
+    new Intl.NumberFormat(undefined, { style: "currency", currency: "USD" }).format(1200),
+  );
+  assert.equal(
+    filterValueLabel(
+      {
+        type: "select",
+        default: "tiered",
+        allow_all: false,
+        choices: [
+          { value: "flat", label: "Flat rate" },
+          { value: "tiered", label: "Tiered pricing" },
+        ],
+      },
+      "tiered",
+    ),
+    "Tiered pricing",
+  );
+});
+
 test("filter indicators apply to charts and BigValue", () => {
   for (const type of [
     "LineChart",

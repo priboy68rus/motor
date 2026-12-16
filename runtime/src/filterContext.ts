@@ -1,3 +1,4 @@
+import { formatNumberParamValue } from "./numberParam";
 import type {
   ComponentSpec,
   LayoutItem,
@@ -65,10 +66,23 @@ export function paramValueIsDefault(param: ParamSpec, value: unknown): boolean {
 export function filterValueLabel(param: ParamSpec, value: unknown): string {
   if (param.type === "dimension") {
     if (value === "none") return "None";
-    const choice = param.choices?.[String(value)];
+    const choices = param.choices && !Array.isArray(param.choices) ? param.choices : undefined;
+    const choice = choices?.[String(value)];
     return choice?.label ?? choice?.field ?? String(value ?? "—");
   }
+  if (param.type === "boolean") {
+    if (value === true) return "On";
+    if (value === false) return "Off";
+    return "—";
+  }
+  if (param.type === "number") {
+    return formatNumberParamValue(param, value);
+  }
   if (value === "all") return "All";
+  if (param.type === "select" && Array.isArray(param.choices)) {
+    const matched = param.choices.find((choice) => JSON.stringify(choice.value) === JSON.stringify(value));
+    if (matched) return matched.label;
+  }
   if (param.type === "date_range" && value && typeof value === "object") {
     const range = value as { start?: unknown; end?: unknown };
     return `${range.start ?? "—"} – ${range.end ?? "—"}`;

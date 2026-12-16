@@ -1,6 +1,7 @@
 import * as duckdb from "@duckdb/duckdb-wasm";
 import { DataType, DateUnit, type Field } from "apache-arrow";
 
+import { BoundedCache } from "./boundedCache";
 import { createDuckDBWorker, type EmbeddedSource } from "./dataLoader";
 import { QueryFailures } from "./queryErrors";
 import { renderQueryTemplate } from "./queryTemplates";
@@ -127,7 +128,7 @@ export class DuckDBRunner {
   private debugConnection?: Promise<duckdb.AsyncDuckDBConnection>;
   private urls: string[] = [];
   private snapshotKey = "";
-  private queryCache = new Map<string, QueryRow[]>();
+  private queryCache = new BoundedCache<string, QueryRow[]>();
 
   async initialize(
     sources: Record<string, EmbeddedSource>,

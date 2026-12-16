@@ -59,7 +59,7 @@ create a component entry in the compiled runtime specification:
 | Attribute | Type | Required | Default | Contract |
 | --- | --- | --- | --- | --- |
 | `name` | identifier | yes | — | Report-wide unique template name such as `cohort_line`. |
-| `component` | component type | yes | — | Target type: `Spacer`, `Filters`, `Text`, `DataStatus`, `VersionBadge`, `LoadingMetrics`, `BigValue`, `Table`, `LineChart`, `BarChart`, `AreaChart`, `ScatterChart`, or `Heatmap`. |
+| `component` | component type | yes | — | Target type: `Spacer`, `Filters`, `Presets`, `Text`, `Link`, `DataStatus`, `VersionBadge`, `LoadingMetrics`, `BigValue`, `Table`, `LineChart`, `BarChart`, `AreaChart`, `ScatterChart`, or `Heatmap`. |
 | target attributes | type-specific | no | — | Any attribute supported by the target component except `id`, `template`, and `unset`. Required target attributes may be deferred to each use. |
 
 Template names are global and declaration order does not matter, so a
@@ -113,6 +113,7 @@ declared for another component type also fails compilation.
 | --- | --- | --- |
 | [`Spacer`](#spacer) | — | `id` |
 | [`Filters`](#filters) | `params` | `id`, `title`, `placement` |
+| [`Presets`](#presets) | — | `id`, `presets`, `title`, `placement` |
 | [`Text`](#text) | `text` | `id`, `title`, `placement` |
 | [`Link`](#link) | `title`, `href` | `id`, `description` |
 | [`DataStatus`](#datastatus) | — | `id` |
@@ -172,6 +173,31 @@ button for all sidebar filter parameters.
 `placement: sidebar` is valid only at the top level. See
 [Layout](layout.md#sticky-sidebar). Control types, defaults, dropdown behavior,
 and SQL semantics are documented in [Parameters](parameters.md).
+
+## `Presets`
+
+Renders scenario preset buttons declared under frontmatter `presets`.
+
+```md
+<Presets
+  presets="conservative,base,optimistic"
+  title="Scenarios"
+  placement="sidebar"
+/>
+```
+
+| Attribute | Type | Required | Default | Contract |
+| --- | --- | --- | --- | --- |
+| `presets` | comma-separated names | no | all declared presets in declaration order | Every name must exist under frontmatter `presets`. Omitting `presets` requires at least one declared preset in frontmatter. |
+| `title` | string | no | `Scenarios` | Heading. A configured non-empty value replaces the default. |
+| `placement` | enum | no | `content` | `content` or `sidebar`. |
+
+Clicking a preset applies all of its `values` in a single state update without
+changing parameters not listed in that preset. A preset button is highlighted as
+active whenever every parameter in its `values` matches the current report
+state. If a preset declares `description`, hovering or focusing its button shows
+that text in a tooltip. `placement: sidebar` is valid only at the top level.
+See [Presets](parameters.md#presets).
 
 ## `Text`
 
@@ -396,7 +422,7 @@ The panel has up to three sections, in this order; empty sections are omitted:
 | Section | Contents |
 | --- | --- |
 | `Breakdown` | Dependent `dimension` parameters. `None` still belongs here when the query uses that parameter. |
-| `Filters` | Dependent `select`, `multiselect`, and `date_range` parameters, including filters currently set to `All`. |
+| `Filters` | Dependent `select`, `multiselect`, `date_range`, `number`, and `boolean` parameters, including filters currently set to `All`. |
 | `Not applied` | All other declared parameters, including dimensions and controls in other tabs. |
 
 Dependencies come from the query's compiled `depends_on.params`, including
@@ -417,7 +443,7 @@ Each parameter appears once, with the following information:
 | --- | --- |
 | Source icons (left) | Sidebar, this tab, another tab, or report content outside tabs. Icon tooltips and accessible labels identify the location, including the tab title. Clicking/tapping an icon or activating it with the keyboard reveals the locations as text. A parameter with controls in multiple locations shows each distinct source. A parameter without a `Filters` control is identified as `Report parameter (no control)`. |
 | Name | Parameter `label`, falling back to its name with underscores replaced by spaces and the first letter capitalized. |
-| Current value | A scalar, selected dimension choice label (falling back to its field), or inclusive start/end dates. `all` displays as `All`; a disabled dimension as `None`; SQL null uses `options.null_label` or `(Null)`. An empty multiselect displays `All` with `empty_behavior: all`, otherwise `None`. |
+| Current value | A scalar, formatted `number` value (`percent`/`currency`/`number`), `On`/`Off` for `boolean`, selected `select` choice label, selected dimension choice label (falling back to its field), or inclusive start/end dates. `all` displays as `All`; a disabled dimension as `None`; SQL null uses `options.null_label` or `(Null)`. An empty multiselect displays `All` with `empty_behavior: all`, otherwise `None`. |
 | Long values | Multiple selected values are listed when they fit, otherwise summarized as `Multiple · N`. Every value can be clicked/tapped or expanded with the keyboard to read its full text; hovering also exposes the full value. |
 | `Default` mark | Shown only when the current value equals the declared default. Multiselect comparison ignores selection order; date ranges compare both bounds. A default value can still restrict data. |
 

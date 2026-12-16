@@ -44,21 +44,38 @@ export type ThemeSpec = {
   accent: ThemeAccent;
 };
 
+export type SelectChoice = {
+  value: string | number;
+  label: string;
+};
+
 export type ParamSpec = {
-  type: "select" | "multiselect" | "date_range" | "dimension";
+  type: "select" | "multiselect" | "date_range" | "dimension" | "number" | "boolean";
   label?: string;
+  description?: string;
   default: unknown;
   empty_behavior?: "all" | "none";
-  control?: "auto" | "checkboxes" | "radio" | "dropdown";
+  control?: "auto" | "checkboxes" | "radio" | "dropdown" | "slider" | "input";
   options?: {
     source: string;
     column: string;
     include_null?: boolean;
     null_label?: string;
   };
-  choices?: Record<string, { label?: string; field: string }>;
+  choices?: Record<string, { label?: string; field: string }> | SelectChoice[];
   allow_none?: boolean;
   allow_all?: boolean;
+  min?: number;
+  max?: number;
+  step?: number;
+  format?: "number" | "percent" | "currency";
+  currency?: string;
+};
+
+export type PresetSpec = {
+  label?: string;
+  description?: string;
+  values: Record<string, unknown>;
 };
 
 export type QuerySpec = {
@@ -73,6 +90,7 @@ export type ComponentSpec = {
   type:
     | "Spacer"
     | "Filters"
+    | "Presets"
     | "Text"
     | "Link"
     | "DataStatus"
@@ -102,6 +120,7 @@ export type ReportSpec = {
   update_check?: UpdateCheckSpec | null;
   data: Record<string, { path: string }>;
   params: Record<string, ParamSpec>;
+  presets?: Record<string, PresetSpec>;
   queries: Record<string, QuerySpec>;
   components: ComponentSpec[];
   layout?: LayoutItem[];

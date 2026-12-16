@@ -86,6 +86,19 @@ def compile_report(
             }
             for name, config in parsed.config.params.items()
         },
+        **(
+            {
+                "presets": {
+                    name: {
+                        **preset.model_dump(mode="json", exclude_none=True),
+                        "values": preset.model_dump(mode="json")["values"],
+                    }
+                    for name, preset in parsed.config.presets.items()
+                }
+            }
+            if parsed.config.presets
+            else {}
+        ),
         "queries": {
             name: query.model_dump(mode="json", exclude={"name"})
             for name, query in parsed.queries.items()

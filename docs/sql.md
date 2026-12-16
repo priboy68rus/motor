@@ -44,8 +44,9 @@ declared anywhere after frontmatter.
 
 - Executed as ordinary SQL and returns all result rows to components.
 - Is the only kind accepted by a component's `query` attribute.
-- Results are cached in memory by artifact identity, query name, rendered SQL,
-  and relevant parameter values for the lifetime of the open page.
+- Results are cached in memory (LRU, up to 200 entries) by artifact identity,
+  query name, rendered SQL, and relevant parameter values for the lifetime of
+  the open page.
 - Multiple components may consume the same query result.
 
 Use a view for a reusable row-level dataset and a query for the final shape a
@@ -96,10 +97,13 @@ order by month
 Use a named `kind=view` instead when more than one SQL block must reuse the
 intermediate relation.
 
-The dependency analyzer intentionally supports ordinary table references. SQL
-that obtains relations through table-producing functions, dynamic SQL, or
-unusual quoting may not be recognized even if DuckDB itself accepts it. A
-normal report should enter through a configured source table.
+The dependency analyzer supports ordinary table references plus DuckDB's pure
+table-producing generators `range(...)`, `generate_series(...)`, and
+`unnest(...)` when invoked with parentheses (for example
+`CROSS JOIN range(1, 13) AS m(month_idx)`). Each SQL block must still reach at
+least one configured data source directly or through named dependencies. Other
+table-producing functions (such as file readers), dynamic SQL, or unusual
+quoting are rejected or unrecognized even if DuckDB itself accepts them.
 
 ## Template helpers
 
@@ -110,6 +114,7 @@ Only these expressions are supported:
 {{ in_filter("column", parameter) }}
 {{ between_filter("column", parameter) }}
 {{ dimension(parameter) }}
+{{ param(parameter) }}
 ```
 
 Whitespace inside `{{ ... }}` is flexible. Helper and parameter names are
@@ -187,6 +192,31 @@ block because its parameter binding would be ambiguous. Components always
 reference this stable alias rather than the currently selected source field.
 When a chart uses it in `group` or `color`, motor can derive a dynamic legend
 title from the parameter and selected choice.
+
+### `param`
+
+Accepts a scalar parameter and substitutes a safe DuckDB SQL literal while
+registering the parameter dependency on the SQL block:
+
+| Parameter type | Requirement | Rendered SQL |
+| --- | --- | --- |
+| `number` | always allowed | Integer values render parenthesized (`(12)`, `(-5)`) so unary minus cannot form `--` and integer arguments such as `range(...)` or `LIMIT` keep integer type. Non-integer values render as `CAST(0.05 AS DOUBLE)`. |
+| `boolean` | always allowed | `TRUE` or `FALSE`. |
+| `select` | `allow_all: false`, and `options.include_null: false` when source-backed | Escaped string literal (`'tiered'`), numeric literal (`(12)` / `CAST(0.5 AS DOUBLE)`), or `TRUE`/`FALSE`. |
+
+`multiselect`, `date_range`, `dimension`, `select` with `allow_all: true`, and
+source-backed `select` with `options.include_null: true` are rejected by
+`param()` at build time.
+
+```sql
+select
+  m.month_idx,
+  metrics.revenue * (1 + {{ param(uplift) }}) *
+    case when {{ param(include_cannibalization) }} then 0.9 else 1.0 end as projected_revenue
+from metrics
+cross join range(1, {{ param(horizon_months) }} + 1) as m(month_idx)
+where {{ param(pricing_mode) }} = 'tiered'
+```
 
 ## Explicit filter scope
 

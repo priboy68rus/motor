@@ -29,6 +29,7 @@ Unknown fields are rejected.
 | `theme` | mapping | no | `{accent: blue}` | Report interface theme. It changes motor's UI chrome but does not change chart palettes. See [Theme](#theme). |
 | `update_check` | mapping | no | — | Optional latest-version check shown as a fixed top-right link when a newer artifact exists. See [Update checks](#update-checks). |
 | `params` | mapping | no | `{}` | Named interactive parameters. See [Parameters](parameters.md). |
+| `presets` | mapping | no | `{}` | Named scenario presets setting batches of parameter values. See [Presets](parameters.md#presets). |
 
 Minimal frontmatter:
 
@@ -56,7 +57,7 @@ with `//`, backslashes, and ASCII control characters fail validation.
 
 ### Naming rules
 
-- Every key directly under `data` and `params` must be a Python-style
+- Every key directly under `data`, `params`, and `presets` must be a Python-style
   identifier: letters or underscore first, followed by letters, digits, or
   underscores. ASCII names are recommended because source names also become
   SQL table names.
