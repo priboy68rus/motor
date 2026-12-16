@@ -1,14 +1,13 @@
 name: Prepare patch release
 
 on:
-  pull_request_target:
+  push:
     branches:
       - master
-    types:
-      - closed
     paths-ignore:
       - .github/**
       - AGENTS.md
+  workflow_dispatch:
 
 concurrency:
   group: prepare-release-${{ github.repository }}
@@ -16,18 +15,18 @@ concurrency:
 
 jobs:
   tag-and-dispatch:
-    name: Tag merged commit and start release
-    if: github.event.pull_request.merged == true
+    name: Tag master commit and start release
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     permissions:
       actions: write
       contents: write
 
     steps:
-      - name: Check out merged commit and tags
+      - name: Check out target commit and tags
         uses: actions/checkout@v6
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 0
 
       - name: Set up Python
@@ -41,7 +40,7 @@ jobs:
 
       - name: Create release tag
         env:
-          MERGE_COMMIT: ${{ github.event.pull_request.merge_commit_sha }}
+          TARGET_COMMIT: ${{ github.sha }}
           RELEASE_TAG: ${{ steps.release-version.outputs.tag }}
         run: |
           if [[ ! "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
@@ -50,12 +49,12 @@ jobs:
           fi
           existing_commit="$(git rev-list -n 1 "$RELEASE_TAG" 2>/dev/null || true)"
           if [ -n "$existing_commit" ]; then
-            test "$existing_commit" = "$MERGE_COMMIT"
+            test "$existing_commit" = "$TARGET_COMMIT"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "$RELEASE_TAG" "$MERGE_COMMIT" -m "Release $RELEASE_TAG"
+          git tag -a "$RELEASE_TAG" "$TARGET_COMMIT" -m "Release $RELEASE_TAG"
           git push origin "$RELEASE_TAG"
 
       - name: Start trusted publishing workflow
